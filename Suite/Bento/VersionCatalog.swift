@@ -42,10 +42,47 @@ struct VersionCatalog {
     return current.lexicographicallyPrecedes(latest) ? .update(target) : .newer
   }
   static func fetch() async throws -> Data {
+    do { return try await fetchDirect() } catch let error as URLError
+      where [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(error.code)
+    {
+      return try await Task.detached(priority: .utility) {
+        let task = Process()
+        let pipe = Pipe()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+        // No shell, curlrc, redirects, credentials, installed app information or arbitrary URLs.
+        task.arguments = [
+          "--disable", "--proto", "=https", "--silent", "--fail",
+          "--connect-timeout", "4", "--max-time", "8", "--max-filesize", "16384",
+          source.absoluteString,
+        ]
+        task.standardOutput = pipe
+        task.standardError = FileHandle.nullDevice
+        task.standardInput = FileHandle.nullDevice
+        try task.run()
+        var payload = Data()
+        while payload.count < 16385,
+          let chunk = try pipe.fileHandleForReading.read(upToCount: 16385 - payload.count),
+          !chunk.isEmpty
+        {
+          payload.append(chunk)
+        }
+        if payload.count > 16384 {
+          if task.isRunning { task.terminate() }
+          throw URLError(.dataLengthExceedsMaximum)
+        }
+        task.waitUntilExit()
+        guard task.terminationStatus == 0 else { throw URLError(.badServerResponse) }
+        _ = try decode(payload)
+        return payload
+      }.value
+    }
+  }
+
+  private static func fetchDirect() async throws -> Data {
     let session = URLSession(configuration: .ephemeral)
     defer { session.finishTasksAndInvalidate() }
     let request = URLRequest(
-      url: source, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+      url: source, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
     let (data, response) = try await session.data(for: request)
     guard let http = response as? HTTPURLResponse, http.statusCode == 200,
       http.url?.host == source.host
