@@ -7,15 +7,21 @@ swiftc -swift-version 5 -parse-as-library Suite/BentoPower/Policy.swift Suite/Te
 swiftc -swift-version 5 -parse-as-library Suite/BentoPower/{Policy,AwakePolicy}.swift Suite/Tests/KeepAwakeTests.swift -o .build/power/test-awake
 .build/power/test-awake
 python3 -B Linux/test_power.py
-app="${1:-.build/power/BentoPower.app}"
-codesign --verify --deep --strict --all-architectures "$app"
-for name in BentoPower bentopower-mcp; do
-  file="$app/Contents/MacOS/$name"
-  lipo -archs "$file" | grep -E "^(x86_64 arm64|arm64 x86_64)$"
-  for cpu in arm64 x86_64; do
-    otool -arch "$cpu" -l "$file" | grep -E 'minos 12[.]0$'
-  done
-done
+if [[ $# -gt 0 ]]; then
+  apps=("$1")
+  variants=("${2:-universal}")
+else
+  apps=(.build/power/BentoPower.app .build/power/arm64/BentoPower.app)
+  variants=(universal arm64)
+fi
+for (( i=1; i<=${#apps}; ++i )); do
+  app="$apps[$i]"
+  codesign --verify --deep --strict --all-architectures "$app"
+  python3 Suite/Tests/check-power-architecture.py "$app" "$variants[$i]"
+  if [[ "$variants[$i]" == arm64 && "$(uname -m)" != arm64 && "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" != 1 ]]; then
+    echo "Skipping Apple silicon runtime check on Intel"
+    continue
+  fi
 python3 - "$app" <<'PY'
 from pathlib import Path
 import json,subprocess,sys
@@ -25,10 +31,11 @@ bridge=app/"MacOS"/"bentopower-mcp"
 req=[("initialize",{"protocolVersion":"2025-11-25"}),("tools/list",{}),("tools/call",{"name":"bentopower_set","arguments":{}})]
 msg="".join(json.dumps({"jsonrpc":"2.0","id":i,"method":method,"params":args})+"\n" for i,(method,args) in enumerate(req))
 results=[json.loads(line) for line in subprocess.check_output([str(bridge)],input=msg,text=True,timeout=10).splitlines()]
-assert results[0]["result"]["serverInfo"]=={"name":"BentoPower","version":"0.5.0"}
+assert results[0]["result"]["serverInfo"]=={"name":"BentoPower","version":"0.5.1"}
 tools=results[1]["result"]["tools"]
 assert {t["name"] for t in tools}=={"bentopower_status","bentopower_profiles"}
 assert all(t["annotations"]["readOnlyHint"] for t in tools)
 assert "error" in results[2]
-print("PASS two read-only MCP tools, unsupported actions rejected, both architectures and bundled Linux files")
+print("PASS two read-only MCP tools, unsupported actions rejected, and bundled Linux files")
 PY
+done

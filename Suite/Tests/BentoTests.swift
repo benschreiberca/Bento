@@ -12,7 +12,8 @@ import Foundation
     let versions = try VersionCatalog.decode(
       Data(contentsOf: URL(fileURLWithPath: "BentoVersions.json")))
     precondition(versions.status("BentoSnap", installed: "2.0.0") == .update("2.1.0"))
-    precondition(versions.status("BentoPower", installed: "0.5.0") == .current)
+    precondition(versions.status("BentoPower", installed: "0.5.0") == .update("0.5.1"))
+    precondition(versions.status("BentoPower", installed: "0.5.1") == .current)
     precondition(versions.status("BentoPower", installed: "0.10.0") == .newer)
     precondition(versions.status("BentoPower", installed: nil) == .unknown)
     precondition(versions.status("BentoPower", installed: "0.x") == .unknown)

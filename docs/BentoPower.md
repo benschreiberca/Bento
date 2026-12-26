@@ -1,10 +1,15 @@
 # BentoPower · Battery Management and Keep Awake
 
-December 25, 2026 · Standalone preview 0.4.1. Separate from the macOS 14+ Bento 2.0.0 Homebrew package.
+December 26, 2026 · Preview 0.5.1. Separate from the macOS 14+ Bento 2.0.0 Homebrew package.
 
 ## What works in this preview
 
-Build with `./build-power.sh` using Xcode with both Intel and Apple silicon Swift libraries. Run `./test-power.sh` to verify the build. Open `.build/power/BentoPower.app` on macOS 12 or later. The universal app uses a local ad hoc signature. It has no Developer ID or notarization.
+Build with `./build-power.sh` using Xcode with both Intel and Apple silicon Swift libraries. Run `./test-power.sh` to check the signatures, supported architectures, minimum macOS version and MCP tools.
+
+- **Apple silicon only** · `.build/power/arm64/BentoPower.app` contains native arm64 versions of the app and its MCP helper. Use this copy on Apple silicon when you want to exclude Intel code from both executables.
+- **Universal** · `.build/power/BentoPower.app` runs on Intel Macs with macOS Monterey or later and on Apple silicon. Use this build when transferring the app to an Intel laptop.
+
+Both builds request native execution through [Launch Services](https://developer.apple.com/documentation/bundleresources/information-property-list/lsrequiresnativeexecution). The app and helper are locally signed without Developer ID or notarization. Install one copy and quit any older version before switching. Quitting ends Keep Awake and MCP sessions. A previous notification alone does not identify the component that invoked Rosetta. [Apple’s compatibility guide](https://support.apple.com/en-us/102527) explains how to check the Intel-based Apps list on macOS 27.
 
 ### Battery Management (⌘1)
 

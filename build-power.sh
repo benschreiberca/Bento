@@ -19,8 +19,9 @@ cat > "$dst/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>local.bento.BentoPower</string>
 <key>CFBundleIconFile</key><string>BentoPower.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.5.0</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>0.5.1</string>
+<key>CFBundleVersion</key><string>7</string>
+<key>LSRequiresNativeExecution</key><true/>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -37,6 +38,14 @@ done
 lipo -create "$out/app-arm64" "$out/app-x86_64" -output "$dst/MacOS/BentoPower"
 lipo -create "$out/mcp-arm64" "$out/mcp-x86_64" -output "$dst/MacOS/bentopower-mcp"
 cp Linux/{README.md,bentopower.py} "$dst/Resources/Linux/"
-codesign --force --sign - --identifier local.bento.BentoPower.mcp "$dst/MacOS/bentopower-mcp"
-codesign --force --sign - "$app"
-codesign --verify --deep --strict --all-architectures "$app"
+# Also keep the bridge native when launched by a client outside Launch Services.
+native="$out/arm64/BentoPower.app"
+mkdir -p "$out/arm64"
+ditto --arch arm64 "$app" "$native"
+for bundle in "$app" "$native"; do
+  codesign --force --sign - --identifier local.bento.BentoPower.mcp "$bundle/Contents/MacOS/bentopower-mcp"
+  codesign --force --sign - "$bundle"
+  codesign --verify --deep --strict --all-architectures "$bundle"
+done
+python3 Suite/Tests/check-power-architecture.py "$app" universal
+python3 Suite/Tests/check-power-architecture.py "$native" arm64

@@ -4,7 +4,7 @@ Bento Launcher is the home for BentoClean, BentoSnap, BentoClip, BentoBar and Be
 
 ## Install or update this preview
 
-The Homebrew formula still installs the stable release. This branch builds Bento Launcher and the four core utilities at 2.1.0 for macOS 14 or later. Optional BentoPower 0.5.0 can also run on its own on macOS 12 or later. Use a recent Xcode installation and run these commands from a clean checkout of this branch.
+The Homebrew formula still installs the stable release. This branch builds Bento Launcher and the four core utilities at 2.1.0 for macOS 14 or later. Optional BentoPower 0.5.1 can also run on its own on macOS 12 or later. Use a recent Xcode installation and run these commands from a clean checkout of this branch.
 
 ~~~sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -17,7 +17,7 @@ ditto ".build/power/BentoPower.app" ".build/Bento Suite/BentoPower.app"
 open ".build/Bento Suite/Bento Launcher.app"
 ~~~
 
-For a lasting installation, copy the complete built folder to an unused location in Applications. Keep the apps together. Avoid merging it into a link managed by Homebrew. The local installer created by **package-suite.sh** contains the five core apps. Add the separately built BentoPower alongside them if desired. The launcher also looks for a standalone BentoPower in the user and system Applications folders. Ad hoc signatures check integrity and do not certify a publisher.
+For an Apple silicon-only copy, use `.build/power/arm64/BentoPower.app` as the source in the copy step above. Keep the universal build for Intel Macs. For a lasting installation, copy the complete built folder to an unused location in Applications. Keep the apps together. Avoid merging it into a link managed by Homebrew. The local installer created by **package-suite.sh** contains the five core apps. Add the separately built BentoPower alongside them if desired. The launcher also looks for a standalone BentoPower in the user and system Applications folders. Ad hoc signatures check integrity and do not certify a publisher.
 
 If an older launcher is running, quit it first. **Switch…** offers to quit an older utility and open the installed copy. Save clipboard entries, finish cleanup work and check active Keep Awake sessions first. The switch never forces an app to quit. Previous MCP sessions end on quit. Recheck system permissions after replacing a build.
 

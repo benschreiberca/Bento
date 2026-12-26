@@ -93,7 +93,7 @@ enum Channel {
     #if SUITE_AGENT
     static let tools = utilityTools.map(\.schema)
     #if BENTOPOWER
-    static let version = "0.5.0"
+    static let version = "0.5.1"
     #else
     static let version = "2.1.0"
     #endif
