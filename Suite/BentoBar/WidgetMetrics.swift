@@ -117,17 +117,23 @@ struct CPUReading {
   @Published var disk: (free: Int64, total: Int64)?
   @Published var noLink = false
 
-  func watch(_ kind: WidgetKind) async {
+  @Published var readings: [String: AppReading] = [:]
+
+  func watch(_ demand: DashboardDemand) async {
     traffic = []
     cpu = []
     disk = nil
     noLink = false
-    if kind == .apps { return }
+    readings = [:]
+    guard !demand.ids.isEmpty || demand.network || demand.utilities else { return }
     var prior: TrafficSample?
     var ticks: CPUReading?
     var step = 0
     while !Task.isCancelled {
-      if kind == .network {
+      if step % 3 == 0 {
+        readings = AppReading.read(demand.ids)
+      }
+      if demand.network {
         let current = TrafficSample.read()
         noLink = current.links.isEmpty
         if let prior, let rate = current.rate(since: prior) {
@@ -136,7 +142,8 @@ struct CPUReading {
           traffic = []
         }
         prior = current
-      } else {
+      }
+      if demand.utilities {
         let current = CPUReading.read()
         if let current, let ticks, let value = current.percent(since: ticks) {
           cpu = Array((cpu + [value]).suffix(30))

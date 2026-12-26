@@ -129,14 +129,16 @@ import SwiftUI
     panel.behavior = .transient
     panel.animates = false
     panel.delegate = self
+    let layout = DashboardLayout.current(
+      model.state.visibleGroups.count, screen: button.window?.screen)
     let widget = BarWidget(
-      model: model, close: { [weak self] in self?.panel.close() },
+      model: model, layout: layout, close: { [weak self] in self?.panel.close() },
       edit: { [weak self] id in
         self?.model?.selection = id
         self?.showWindow?()
       })
     panel.contentViewController = NSHostingController(rootView: widget)
-    panel.contentSize = NSSize(width: 404, height: 550)
+    panel.contentSize = layout.size
     panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
   }
 

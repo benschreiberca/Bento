@@ -41,27 +41,33 @@ private struct Sparkline: View {
   }
 }
 
+private struct AppFacts {
+  let version: String?
+  let icon: NSImage
+  init(_ app: BarApp) {
+    version = BentoBundle.version(at: app.url)
+    icon = NSWorkspace.shared.icon(forFile: app.url.path)
+  }
+}
+
 struct BarWidget: View {
   @ObservedObject var model: BarModel
+  @Environment(\.colorScheme) private var scheme
   @StateObject private var metrics = WidgetMetrics()
   @State private var runningOnly = false
   @State private var copied = false
   @State private var search = ""
   @FocusState private var searching: Bool
   @State private var hovered: String?
-  let close: () -> Void
-  let edit: (String?) -> Void
 
   private var groups: [BarGroup] { model.state.visibleGroups }
   private var group: BarGroup? { groups.first { $0.id == model.widgetSelection } ?? groups.first }
   private var kind: WidgetKind { group?.widgetKind ?? .apps }
-  private var accent: Color {
-    switch kind {
-    case .network: return Color(red: 0.0, green: 0.43, blue: 0.47)
-    case .utilities: return .indigo
-    case .apps: return Color(red: 0.45, green: 0.26, blue: 0.76)
-    }
-  }
+  let layout: DashboardLayout
+  let close: () -> Void
+  let edit: (String?) -> Void
+  @State private var facts: [String: AppFacts] = [:]
+  private var accent: Color { group.map(tint) ?? .indigo }
   private func count(_ g: BarGroup) -> Int {
     g.visibleMembers.filter { model.running.contains($0.id) }.count
   }
@@ -71,94 +77,71 @@ struct BarWidget: View {
   }
 
   var body: some View {
-    VStack(spacing: 12) {
-      HStack(spacing: 7) {
-        BentoAppBadge().frame(width: 31, height: 31)
-        Text("BentoBar").font(.system(size: 17, weight: .bold))
-        Spacer()
-        if model.state.hasDivider {
-          Button(model.state.collapsed ? "Expand" : "Collapse") {
-            model.perform("settings", ["collapsed": !model.state.collapsed])
-          }.buttonStyle(.link)
-        }
-        Button {
-          close()
-          BentoHomeButton.goHome()
-        } label: {
-          Image(systemName: "square.grid.2x2.fill").frame(width: 24, height: 24)
-        }.buttonStyle(.plain).help("Bento Launcher").accessibilityLabel("Bento Launcher")
-        Button(action: showEditor) {
-          Image(systemName: "square.and.pencil").frame(width: 26, height: 24)
-        }
-        .buttonStyle(.plain).help("Manage groups").accessibilityLabel("Manage groups")
-        Button(action: close) {
-          Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain).accessibilityLabel("Close widget")
-      }
+    let demand = DashboardDemand(groups: groups)
+    VStack(spacing: 15) {
       if let group {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let members = group.widgetRows(running: model.running, runningOnly: runningOnly)
           .filter {
             query.isEmpty || model.app($0.id)?.name.localizedCaseInsensitiveContains(query) == true
           }
-        categoryStrip
-        hero(group)
-        HStack {
-          Text(group.name).font(.headline).lineLimit(1)
-          Text("\(count(group))/\(group.visibleMembers.count) running").font(.caption)
-            .monospacedDigit().foregroundStyle(.secondary)
-          Spacer()
-          let tiles = group.effectiveLayout == .tiles
-          Button {
-            model.perform("edit_group", ["groupID": group.id, "layout": tiles ? "rows" : "tiles"])
-          } label: {
-            Image(systemName: tiles ? "list.bullet" : "square.grid.2x2").frame(
-              width: 24, height: 22)
-          }.buttonStyle(.plain).help(tiles ? "Switch to rows" : "Switch to tiles")
-            .accessibilityLabel(tiles ? "Switch to rows" : "Switch to tiles")
-          Picker("Filter", selection: $runningOnly) {
-            Text("All").tag(false)
-            Text("Running").tag(true)
-          }.pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
-        }
-        if members.isEmpty {
-          VStack(spacing: 8) {
-            Image(systemName: query.isEmpty ? "square.grid.2x2" : "magnifyingglass").font(.title2)
-              .foregroundStyle(.secondary)
-            Text(
-              !query.isEmpty
-                ? "No matching apps"
-                : runningOnly ? "No apps running in this group" : "No visible apps"
-            ).font(.headline)
-            Button(!query.isEmpty ? "Clear Search" : runningOnly ? "Show All" : "Edit Group") {
-              if !query.isEmpty {
-                search = ""
-              } else if runningOnly {
-                runningOnly = false
+        header(group, members)
+        overview
+        HStack(alignment: .top, spacing: 16) {
+          if layout.size.width >= 745 {
+            Group {
+              if layout.size.height - layout.overviewHeight < 437 {
+                ScrollView { dashboard(group).frame(minHeight: 320) }
               } else {
-                showEditor()
+                dashboard(group)
               }
-            }
-          }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-          ScrollView {
-            if group.effectiveLayout == .rows {
-              LazyVStack(spacing: 3) { ForEach(members) { member in row(member) } }
+            }.frame(width: min(275, layout.size.width * 0.28))
+          }
+          VStack(spacing: 9) {
+            listHeader(group)
+            if members.isEmpty {
+              VStack(spacing: 9) {
+                Image(systemName: query.isEmpty ? "square.grid.2x2" : "magnifyingglass").font(
+                  .title2
+                )
+                .foregroundStyle(.secondary)
+                Text(
+                  !query.isEmpty
+                    ? "No matching apps"
+                    : runningOnly ? "No apps running in this group" : "No visible apps"
+                ).font(.headline)
+                Button(!query.isEmpty ? "Clear Search" : runningOnly ? "Show All" : "Edit Group") {
+                  if !query.isEmpty {
+                    search = ""
+                  } else if runningOnly {
+                    runningOnly = false
+                  } else {
+                    showEditor()
+                  }
+                }
+              }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-              LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8
-              ) {
-                ForEach(members) { member in tile(member) }
-              }
+              if group.effectiveLayout == .rows { columnTitles }
+              ScrollView {
+                if layout.size.width < 745 {
+                  dashboard(group).frame(height: 300).padding(.bottom, 8)
+                }
+                if group.effectiveLayout == .rows {
+                  LazyVStack(spacing: 3) { ForEach(members) { member in row(member) } }
+                } else {
+                  LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
+                    ForEach(members) { member in tile(member) }
+                  }
+                }
+              }.id(group.id + query + String(runningOnly)).scrollIndicators(.automatic)
             }
-            if query.isEmpty && !runningOnly && kind != .apps {
-              quickActions.padding(.top, 10)
-            }
-          }.id(group.id + query + String(runningOnly)).scrollIndicators(.automatic)
+          }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        commandBar(group, members)
       } else {
+        HStack {
+          Spacer()
+          closeButton
+        }
         Spacer()
         Image(systemName: "square.grid.2x2").font(.largeTitle).foregroundStyle(.secondary)
         Text(model.state.enabled ? "No visible groups" : "BentoBar is off").font(.title3.bold())
@@ -170,150 +153,281 @@ struct BarWidget: View {
         Spacer()
       }
     }
-    .padding(16).frame(width: 404, height: 550)
-    .background(alignment: .bottom) {
-      LinearGradient(colors: [.clear, accent.opacity(0.20)], startPoint: .top, endPoint: .bottom)
-        .frame(height: 245)
-    }
+    .padding(18).frame(width: layout.size.width, height: layout.size.height)
     .background(Color(nsColor: .windowBackgroundColor))
+    .task(id: model.apps.map(\.url)) {
+      facts = [:]
+      for app in model.apps where demand.ids.contains(app.id) { facts[app.id] = AppFacts(app) }
+    }
+    .onChange(of: demand.ids) { _, ids in
+      for app in model.apps where ids.contains(app.id) && facts[app.id] == nil {
+        facts[app.id] = AppFacts(app)
+      }
+    }
+    .task(id: demand) { await metrics.watch(demand) }
     .onChange(of: group?.id) { _, _ in
       copied = false
       search = ""
       runningOnly = false
       hovered = nil
     }
-    .onExitCommand {
-      if search.isEmpty { close() } else { search = "" }
+    .onExitCommand { if search.isEmpty { close() } else { search = "" } }
+  }
+
+  private var closeButton: some View {
+    Button(action: close) {
+      Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(.secondary)
+    }.buttonStyle(.plain).accessibilityLabel("Close widget")
+  }
+
+  private func header(_ group: BarGroup, _ members: [BarMember]) -> some View {
+    HStack(spacing: 12) {
+      BentoAppBadge()
+      Text("BentoBar").font(.system(size: 20, weight: .bold))
+      if layout.size.width >= 880 {
+        Divider().frame(height: 17)
+        Text("\(groups.count) groups").foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 4)
+      if model.state.hasDivider {
+        Button(model.state.collapsed ? "Expand" : "Collapse") {
+          model.perform("settings", ["collapsed": !model.state.collapsed])
+        }.buttonStyle(.link)
+      }
+      commandBar(group, members).frame(maxWidth: 310)
+      Button {
+        close()
+        BentoHomeButton.goHome()
+      } label: {
+        Image(systemName: "square.grid.2x2.fill").frame(width: 24, height: 24)
+      }.buttonStyle(.plain).help("Bento Launcher").accessibilityLabel("Bento Launcher")
+      Button(action: showEditor) {
+        Image(systemName: "square.and.pencil").frame(width: 24, height: 24)
+      }.buttonStyle(.plain).help("Manage groups").accessibilityLabel("Manage groups")
+      closeButton
+    }.frame(height: 37)
+  }
+
+  private func listHeader(_ group: BarGroup) -> some View {
+    HStack(spacing: 10) {
+      Text(group.name).font(.system(size: 19, weight: .bold)).lineLimit(1)
+      Text("\(count(group)) of \(group.visibleMembers.count) running").font(.callout)
+        .monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+      Spacer()
+      let tiles = group.effectiveLayout == .tiles
+      Button {
+        model.perform("edit_group", ["groupID": group.id, "layout": tiles ? "rows" : "tiles"])
+      } label: {
+        Image(systemName: tiles ? "list.bullet" : "square.grid.2x2").frame(width: 24, height: 22)
+      }.buttonStyle(.plain).help(tiles ? "Switch to rows" : "Switch to tiles")
+        .accessibilityLabel(tiles ? "Switch to rows" : "Switch to tiles")
+      Picker("Filter", selection: $runningOnly) {
+        Text("All").tag(false)
+        Text("Running").tag(true)
+      }.pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
+    }.frame(height: 30)
+  }
+
+  private var overview: some View {
+    let columns = layout.columns
+    let height = layout.cardHeight
+    let grid = LazyVGrid(
+      columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8
+    ) {
+      ForEach(groups) { item in
+        groupCard(item, height: height)
+      }
+    }
+    let total = layout.overviewHeight
+    return Group {
+      if total > layout.size.height * 0.52 {
+        ScrollView { grid }.frame(height: layout.size.height * 0.48)
+      } else {
+        grid.frame(height: total)
+      }
     }
   }
 
-  private var categoryStrip: some View {
-    HStack(spacing: 6) {
-      ScrollViewReader { reader in
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 6) {
-            ForEach(groups) { g in
-              let selected = group?.id == g.id
-              Button {
-                model.widgetSelection = g.id
-              } label: {
-                HStack(spacing: 6) {
-                  Image(systemName: g.symbol).font(.system(size: 13, weight: .semibold))
-                  Text(g.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                }
-                .padding(.horizontal, 6).frame(height: 38)
-                .containerRelativeFrame(.horizontal, count: 3, span: 1, spacing: 6)
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(
-                  selected ? accent : Color.primary.opacity(0.065),
-                  in: RoundedRectangle(cornerRadius: 11)
-                )
-                .contentShape(Rectangle())
-              }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-                .help("\(g.name) · \(count(g)) running").id(g.id)
-            }
-          }.scrollTargetLayout()
-        }.scrollTargetBehavior(.viewAligned)
-          .onChange(of: group?.id, initial: true) { _, id in
-            if let id { reader.scrollTo(id, anchor: .center) }
-          }
+  private func tint(_ item: BarGroup) -> Color {
+    switch item.widgetKind {
+    case .network: return Color(red: 0.0, green: 0.42, blue: 0.46)
+    case .utilities: return Color(red: 0.24, green: 0.29, blue: 0.74)
+    case .apps:
+      switch item.symbol {
+      case "camera", "heart", "music.note": return Color(red: 0.72, green: 0.19, blue: 0.40)
+      case "hammer", "gearshape", "bolt": return Color(red: 0.67, green: 0.33, blue: 0.07)
+      case "bubble.left.and.bubble.right", "book": return Color(red: 0.10, green: 0.38, blue: 0.73)
+      case "folder", "globe": return Color(red: 0.04, green: 0.43, blue: 0.33)
+      default: return Color(red: 0.40, green: 0.23, blue: 0.72)
       }
-      Menu {
-        ForEach(groups) { g in
-          Button(g.name, systemImage: g.id == group?.id ? "checkmark" : g.symbol) {
-            model.widgetSelection = g.id
-          }
-        }
-      } label: {
-        Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
-          .frame(width: 30, height: 36)
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("All groups").accessibilityLabel("All groups")
-    }.frame(height: 38)
+    }
   }
 
-  private func hero(_ group: BarGroup) -> some View {
-    let colors: [Color] =
-      switch kind {
-      case .network:
-        [Color(red: 0.01, green: 0.22, blue: 0.32), Color(red: 0.0, green: 0.49, blue: 0.5)]
-      case .utilities:
-        [Color(red: 0.15, green: 0.15, blue: 0.4), Color(red: 0.32, green: 0.32, blue: 0.79)]
-      case .apps:
-        [Color(red: 0.25, green: 0.13, blue: 0.48), Color(red: 0.55, green: 0.27, blue: 0.76)]
-      }
-    return Group {
-      if kind == .network {
-        HStack(spacing: 16) {
-          let last = metrics.traffic.last
-          let blank = metrics.noLink ? "No link" : "Measuring…"
+  private func groupCard(_ item: BarGroup, height: CGFloat) -> some View {
+    let selected = group?.id == item.id
+    let color = tint(item)
+    let members = item.visibleMembers
+    let active = members.filter { model.running.contains($0.id) }
+    let status = "\(active.count) of \(members.count) running"
+    return Button {
+      model.widgetSelection = item.id
+    } label: {
+      VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 5) {
+          Image(systemName: item.symbol).font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(selected ? .white : color).brightness(
+              !selected && scheme == .dark ? 0.22 : 0)
+          Text(item.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            .minimumScaleFactor(0.78)
+        }
+        Text(status).font(.system(size: 11, weight: .medium)).monospacedDigit()
+          .foregroundStyle(selected ? Color.white.opacity(0.88) : Color.secondary)
+        if height > 70 {
+          Spacer(minLength: 0)
+          Group {
+            switch item.widgetKind {
+            case .utilities:
+              Label(
+                metrics.cpu.last.map { "\(Int($0.rounded()))% CPU" } ?? "Measuring…",
+                systemImage: "cpu")
+            case .network:
+              Label(
+                metrics.traffic.last.map { TransferRate.formatted($0.down) }
+                  ?? (metrics.noLink ? "No link" : "Measuring…"),
+                systemImage: "arrow.down.circle.fill")
+            case .apps:
+              HStack(spacing: 1) {
+                let shown = active.isEmpty ? members : active
+                ForEach(shown.prefix(3)) { member in
+                  if let app = model.app(member.id) {
+                    icon(app, 24).opacity(active.isEmpty ? 0.6 : 1)
+                  }
+                }
+                if shown.count > 3 {
+                  Text("+\(shown.count-3)").font(.caption.bold()).padding(.leading, 2)
+                }
+                if shown.isEmpty { Text("Empty").font(.caption) }
+              }.accessibilityHidden(true)
+            }
+          }.font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.77)
+            .frame(height: 24)
+        }
+      }.padding(.horizontal, 10).padding(.vertical, height > 70 ? 11 : 8)
+        .frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
+        .foregroundStyle(selected ? Color.white : Color.primary)
+        .background {
+          RoundedRectangle(cornerRadius: 14).fill(
+            selected
+              ? AnyShapeStyle(color.gradient)
+              : AnyShapeStyle(Color(nsColor: .controlBackgroundColor)))
+        }
+        .overlay(
+          RoundedRectangle(cornerRadius: 14).stroke(
+            selected ? Color.clear : Color.primary.opacity(0.085))
+        )
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityLabel(item.name).accessibilityValue(status)
+      .accessibilityAddTraits(selected ? .isSelected : []).help(item.name + " · " + status)
+  }
+
+  private func dashboard(_ group: BarGroup) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Image(systemName: group.symbol)
+        Text(
+          kind == .apps ? "App memory" : kind == .network ? "Network activity" : "System activity"
+        )
+        .font(.headline)
+      }.foregroundStyle(.white.opacity(0.88))
+      if kind == .apps {
+        memorySummary(group)
+      } else {
+        let last = metrics.traffic.last
+        let blank = metrics.noLink ? "No link" : "Measuring…"
+        if kind == .network {
           metric(
             "Download", "arrow.down.circle.fill",
             last.map { TransferRate.formatted($0.down) } ?? blank
           ) {
             Sparkline(samples: metrics.traffic.map(\.down))
           }
-          Rectangle().fill(.white.opacity(0.22)).frame(width: 1)
           metric(
             "Upload", "arrow.up.circle.fill", last.map { TransferRate.formatted($0.up) } ?? blank
           ) {
             Sparkline(samples: metrics.traffic.map(\.up))
           }
-        }.help(
-          "Combined Wi-Fi and Ethernet traffic on this Mac. Last 30 seconds, sampled while open.")
-      } else if kind == .utilities {
-        HStack(spacing: 16) {
+        } else {
           metric(
             "CPU usage", "cpu", metrics.cpu.last.map { "\(Int($0.rounded()))%" } ?? "Measuring…"
           ) {
             Sparkline(samples: metrics.cpu, ceiling: 100)
           }
-          Rectangle().fill(.white.opacity(0.22)).frame(width: 1)
           metric(
             "Disk available", "internaldrive",
             metrics.disk.map {
               ByteCountFormatter.string(fromByteCount: $0.free, countStyle: .file)
             } ?? "—"
           ) {
-            if let disk = metrics.disk {
-              GeometryReader { space in
-                Capsule().fill(.white.opacity(0.2)).overlay(alignment: .leading) {
-                  Capsule().fill(.mint).frame(
-                    width: space.size.width * min(1, Double(disk.free) / Double(disk.total)))
-                }
-              }.frame(height: 6).frame(height: 24)
-            }
+            meter(metrics.disk.map { Double($0.free) / Double($0.total) } ?? 0)
           }
         }
-      } else {
-        HStack {
-          VStack(alignment: .leading, spacing: 4) {
-            Label("App activity", systemImage: "waveform.path.ecg").font(.callout.weight(.semibold))
-              .opacity(0.85)
-            Text("\(count(group)) running").font(.system(size: 25, weight: .bold, design: .rounded))
-            Text("\(group.visibleMembers.count) in this group").font(.callout).opacity(0.8)
-          }
-          Spacer()
-          HStack(spacing: -7) {
-            ForEach(group.visibleMembers.filter { model.running.contains($0.id) }.prefix(4)) { m in
-              if let app = model.app(m.id) {
-                icon(app, 36).padding(2).background(.white, in: Circle())
-              }
-            }
-          }.accessibilityHidden(true)
-        }
+        Spacer(minLength: 0)
+        Text("Mac-wide · Up to 30 seconds").font(.caption).foregroundStyle(
+          .white.opacity(0.8))
+        quickActions
       }
-    }.foregroundStyle(.white).padding(15).frame(maxWidth: .infinity).frame(
-      height: kind == .apps ? 88 : 110
-    )
-    .background(
-      LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
-      in: RoundedRectangle(cornerRadius: 16)
-    )
-    .task(id: kind) { await metrics.watch(kind) }
+    }.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .foregroundStyle(.white)
+      .background(
+        accent.overlay(
+          LinearGradient(
+            colors: [.clear, .black.opacity(0.36)], startPoint: .topLeading,
+            endPoint: .bottomTrailing)
+        ).clipShape(RoundedRectangle(cornerRadius: 18)))
   }
 
+  private func meter(_ fraction: Double) -> some View {
+    GeometryReader { space in
+      Capsule().fill(.white.opacity(0.2)).overlay(alignment: .leading) {
+        Capsule().fill(.white.opacity(0.94)).frame(
+          width: space.size.width * min(1, max(0, fraction)))
+      }
+    }.frame(height: 5)
+  }
+
+  private func memorySummary(_ group: BarGroup) -> some View {
+    let items: [(BarApp, UInt64)] = group.visibleMembers.compactMap { member in
+      guard model.running.contains(member.id), let app = model.app(member.id),
+        let size = metrics.readings[member.id]?.bytes
+      else { return nil }
+      return (app, size)
+    }.sorted { $0.1 > $1.1 }
+    let total = items.reduce(UInt64(0)) { $0 + $1.1 }
+    return VStack(alignment: .leading, spacing: 12) {
+      Text(items.isEmpty ? "—" : AppReading.memory(total))
+        .font(.system(size: 33, weight: .bold, design: .rounded)).monospacedDigit()
+      Text(
+        items.isEmpty
+          ? (count(group) == 0 ? "No apps running" : "No readings available")
+          : "\(items.count) of \(count(group)) running apps measured"
+      )
+      .font(.callout).foregroundStyle(.white.opacity(0.86))
+      Divider().overlay(.white.opacity(0.25))
+      ForEach(items.prefix(3), id: \.0.id) { app, bytes in
+        VStack(spacing: 6) {
+          HStack {
+            Text(app.name).lineLimit(1)
+            Spacer()
+            Text(AppReading.memory(bytes)).monospacedDigit()
+          }.font(.system(size: 12, weight: .medium))
+          meter(Double(bytes) / Double(max(1, total)))
+        }
+      }
+      Spacer(minLength: 0)
+      Text("Resident memory of main processes. Helpers are excluded.").font(.caption)
+        .foregroundStyle(.white.opacity(0.82)).fixedSize(horizontal: false, vertical: true)
+    }
+  }
   private func metric<Chart: View>(
     _ label: String, _ symbol: String, _ value: String, @ViewBuilder chart: () -> Chart
   ) -> some View {
@@ -325,8 +439,9 @@ struct BarWidget: View {
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func icon(_ app: BarApp, _ size: CGFloat) -> some View {
-    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(
-      width: size, height: size)
+    Image(nsImage: facts[app.id]?.icon ?? NSWorkspace.shared.icon(forFile: app.url.path))
+      .resizable().frame(
+        width: size, height: size)
   }
   private func activate(_ app: BarApp) {
     close()
@@ -348,7 +463,7 @@ struct BarWidget: View {
   private var quickActions: some View {
     HStack(spacing: 8) {
       let network = kind == .network
-      Button(network ? "Network Settings" : "Storage Settings", systemImage: "gearshape") {
+      Button(network ? "Network" : "Storage", systemImage: "gearshape") {
         let pane = network ? "com.apple.Network-Settings.extension" : "com.apple.settings.Storage"
         if let url = URL(string: "x-apple.systempreferences:" + pane) {
           close()
@@ -368,7 +483,7 @@ struct BarWidget: View {
           do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
           copied = false
         }
-    }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+    }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
       .font(.callout.weight(.medium)).frame(maxWidth: .infinity)
   }
 
@@ -420,13 +535,13 @@ struct BarWidget: View {
         }
       } label: {
         Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-          .frame(width: 30, height: 30).background(accent, in: Circle())
+          .frame(width: 24, height: 24).background(accent, in: Circle())
       }.buttonStyle(.plain).disabled(
         first == nil || search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       )
       .opacity(first == nil || search.isEmpty ? 0.45 : 1)
       .help("Open first match").accessibilityLabel("Open first match")
-    }.padding(.leading, 14).padding(.trailing, 8).frame(height: 47)
+    }.padding(.leading, 14).padding(.trailing, 8).frame(height: 36)
       .background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(.primary.opacity(0.09)))
   }
 
@@ -494,34 +609,70 @@ struct BarWidget: View {
     }
   }
 
+  private var compact: Bool { layout.size.width < 910 }
+  private var columnTitles: some View {
+    HStack(spacing: 10) {
+      Text("App").frame(maxWidth: .infinity, alignment: .leading)
+      Text("Status").frame(width: 86, alignment: .leading)
+      if !compact { Text("Uptime").frame(width: 72, alignment: .leading) }
+      Text("Memory").frame(width: 78, alignment: .trailing).help(
+        "Resident memory of the app’s main process")
+      Color.clear.frame(width: 90, height: 1)
+    }.padding(.horizontal, 12).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+  }
+
   @ViewBuilder private func row(_ member: BarMember) -> some View {
     if let app = model.app(member.id) {
       let active = model.running.contains(app.id)
+      let reading = active ? metrics.readings[app.id] : nil
       let action = app.helper ? "Finder" : active ? "Show" : "Open"
-      HStack(spacing: 8) {
+      let status =
+        !active
+        ? "Closed"
+        : reading?.frontmost == true ? "In focus" : reading?.hidden == true ? "Hidden" : "Running"
+      HStack(spacing: 10) {
         Button {
           activate(app)
         } label: {
-          HStack(spacing: 9) {
-            if member.pinned == true { Image(systemName: "pin.fill").foregroundStyle(accent) }
-            icon(app, 26)
-            Text(app.name).lineLimit(1).font(.system(size: 13, weight: .medium))
-            if active {
-              Circle().fill(.green).frame(width: 7, height: 7).accessibilityLabel("Running")
+          HStack(spacing: 10) {
+            HStack(spacing: 8) {
+              icon(app, 33)
+              VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                  Text(app.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                  if member.pinned == true {
+                    Image(systemName: "pin.fill").foregroundStyle(accent).font(.caption)
+                  }
+                }
+                if let version = facts[app.id]?.version {
+                  Text("v" + version).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+              }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 5) {
+              Circle().fill(active ? Color.green : Color.secondary.opacity(0.5)).frame(
+                width: 7, height: 7)
+              Text(status)
+            }.frame(width: 86, alignment: .leading)
+            if !compact {
+              Text(reading?.duration(now: Date()) ?? "—").frame(width: 72, alignment: .leading)
+                .monospacedDigit()
             }
-            Spacer()
-            Text(action).font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
-          }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("\(action) \(app.name)")
+            Text(reading?.bytes.map(AppReading.memory) ?? "—").monospacedDigit().lineLimit(1)
+              .frame(width: 78, alignment: .trailing)
+            Text(action).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+              .frame(width: 60, alignment: .trailing)
+          }.font(.callout).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("\(action) \(app.name) · \(app.id)")
         actions(member, app)
-      }.padding(.horizontal, 12).frame(height: 35)
+      }.padding(.horizontal, 12).frame(height: 45)
         .background(
-          hovered == member.id ? accent.opacity(0.14) : Color.primary.opacity(0.045),
-          in: RoundedRectangle(cornerRadius: 11)
+          hovered == member.id ? accent.opacity(0.12) : Color(nsColor: .controlBackgroundColor),
+          in: RoundedRectangle(cornerRadius: 10)
         )
         .onHover { inside in hovered = inside ? member.id : nil }
     } else {
-      Text(member.id + " · Unavailable").lineLimit(1).foregroundStyle(.secondary).frame(height: 38)
+      Text(member.id + " · Unavailable").lineLimit(1).foregroundStyle(.secondary).frame(height: 45)
     }
   }
 }

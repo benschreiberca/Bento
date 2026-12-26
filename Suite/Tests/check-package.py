@@ -16,7 +16,7 @@ for name, count in [('Bento',2),('BentoSnap',5),('BentoClip',3),('BentoBar',9),(
     }
     assert meta['CFBundleIdentifier'] == expected_ids[name]
     assert meta['CFBundleDisplayName'] == meta['CFBundleName'] == display
-    assert meta['CFBundleShortVersionString'] == ('2.2.1' if name in ('Bento', 'BentoBar') else '2.2.0')
+    assert meta['CFBundleShortVersionString'] == {'Bento': '2.2.1', 'BentoBar': '2.2.2'}.get(name, '2.2.0')
     assert meta['CFBundleExecutable'] == display and (contents / 'MacOS' / display).is_file()
     icon = (contents / 'Resources' / meta['CFBundleIconFile']).read_bytes()
     assert icon.startswith(b'icns') and icon not in icons

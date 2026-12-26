@@ -11,7 +11,7 @@ import SwiftUI
       Window("BentoBar", id: "bentobar") {
         BarView(model: model, agent: agent, menus: menus)
       }
-      .defaultSize(width: 930, height: 635)
+      .defaultSize(width: 1100, height: 650)
       .commands {
         CommandMenu("Menu Bar") {
           Button(model.state.collapsed ? "Show Hidden Icons" : "Hide Icons Left of Divider") {
@@ -103,7 +103,10 @@ struct BarView: View {
           .secondary)
       }
     }
-    .frame(minWidth: SuiteStyle.minimumWindow.width, minHeight: SuiteStyle.minimumWindow.height)
+    .frame(
+      minWidth: min(1000, (NSScreen.main?.visibleFrame.width ?? 1100) - 40),
+      minHeight: SuiteStyle.minimumWindow.height
+    )
     .onAppear { [model] in
       agent.handler = { [weak model] name, args in
         model?.handle(name, args) ?? ["error": "Unavailable"]
@@ -167,10 +170,14 @@ struct BarView: View {
             } label: {
               HStack(spacing: 9) {
                 Image(systemName: group.symbol).frame(width: 20)
-                Text(group.name).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(group.name).fontWeight(.medium).lineLimit(1)
+                  let count = group.visibleMembers.filter { model.running.contains($0.id) }.count
+                  Text("\(count) of \(group.visibleMembers.count) running").font(.caption)
+                    .monospacedDigit().opacity(0.78)
+                }
                 Spacer()
                 if !group.visible { Image(systemName: "eye.slash").help("Hidden") }
-                Text("\(group.members.count)").monospacedDigit().opacity(0.75)
               }.padding(.vertical, 8).padding(.horizontal, 10)
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .background(
@@ -205,7 +212,9 @@ struct BarView: View {
       get: { edit.preview == id }, set: { if !$0 && edit.preview == id { edit.preview = nil } })
   }
   private var widget: some View {
-    BarWidget(model: model, close: { edit.preview = nil }, edit: { model.selection = $0 })
+    BarWidget(
+      model: model, layout: .current(state.visibleGroups.count), close: { edit.preview = nil },
+      edit: { model.selection = $0 })
   }
 
   private var controls: some View {

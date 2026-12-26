@@ -4,7 +4,7 @@ BentoBar runs independently. Closing its window leaves the menu control availabl
 
 ## Make a dropdown
 
-1. Click **New Group**, give it a short name and use **Add Apps** to choose its contents. Select a group in the sidebar to edit it. The number beside each group is its member count.
+1. Click **New Group**, give it a short name and use **Add Apps** to choose its contents. Select a group in the sidebar to edit it. Each group shows how many of its visible apps are running.
 2. Choose **Icons**, **Names** or **Both** for individual dropdowns. Choose **One menu** to put all groups under the BentoBar icon. Click the symbol beside the group name to change it.
 3. Try the dropdown in the preview. It uses the same commands as the menu bar. The preview shows BentoBar’s own items. macOS determines the final position and available space. Use the arrows to reorder groups and members.
 4. Click a tile to open or show an app. Use **…** to pin the app, hide its windows or reveal it in Finder. Background helpers may only offer Finder. A menu-only app might have no window to show.
@@ -12,7 +12,11 @@ BentoBar runs independently. Closing its window leaves the menu control availabl
 
 ## Customize a dashboard
 
-Click a group icon or the main BentoBar symbol. Right-click for the classic menu. Scroll horizontally through the group tiles, or choose **All groups** using the down arrow. Apps appear in a vertical list by default. The layout button beside **All / Running** switches between rows and a grid of app tiles. Each group remembers its own choice. Pins move to the front of the panel without changing the order in the editor. Hidden apps stay out of search. Type part of a name in the bottom field and press Return to open the first available match.
+Click a group icon or the main BentoBar symbol. Right-click for the classic menu. The dashboard shows up to seven group cards across and wraps more groups onto new rows. Each card shows a running count plus app icons, CPU use or download speed. Smaller screens and large collections use more compact cards. Click a card to focus its dashboard and app list while the other cards stay visible.
+
+The focused list shows each app’s installed version, running state, uptime and main process memory where available. A dash means the reading is unavailable. Uptime measures time since launch, including sleep. Memory is the main process’s resident size and excludes helper processes. Group totals include only measured members and can include shared pages, so they can differ from Activity Monitor. An app in multiple groups appears in each of those groups.
+
+Apps appear in a vertical list by default. The layout button beside **All / Running** switches between rows and a grid of app tiles. Each group remembers its own choice. Pins move to the front of the panel without changing the order in the editor. Hidden apps stay out of search. Type part of a name in the search field at the top and press Return to open the first available match.
 
 Use the sliders beside search or the editor’s **Widget** picker to choose a dashboard.
 
@@ -20,9 +24,9 @@ Use the sliders beside search or the editor’s **Widget** picker to choose a da
 | --- | --- | --- |
 | Network | Combined download and upload speeds on this Mac, excluding loopback and VPN tunnel interfaces. These are device totals, independent of the apps in the group. | Open Network Settings or copy the latest rates. |
 | CPU & storage | Mac-wide CPU usage and available space on the volume containing the home folder. | Open Storage Settings or copy the latest readings. |
-| App activity | Number and icons of running apps among visible members. | Filter to running apps and use each app’s action menu. |
+| App activity | Total main process memory and the three largest measured apps in the group. | Filter to running apps and use each app’s action menu. |
 
-Automatic mode recognizes Network, Network Monitoring, Network Monitors, Utilities, System Stats and System by name. Other groups default to App activity. Samples stay in memory and update once a second while the relevant dashboard is visible. Graphs hold up to 30 readings. Storage refreshes every 15 seconds. Copying replaces the current clipboard contents.
+Automatic mode recognizes Network, Network Monitoring, Network Monitors, Utilities, System Stats and System by name. Other groups default to App activity. While the panel is open, visible Network and Utilities groups share one sampling loop. CPU and traffic update every second, app details every three seconds and storage every 15 seconds. Switching groups keeps the last 30 graph readings. Closing the panel stops sampling. Readings stay in memory and are never sent to MCP clients. Copying replaces the current clipboard contents.
 
 ## Hide duplicate icons
 

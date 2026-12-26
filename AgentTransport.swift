@@ -94,7 +94,9 @@ enum Channel {
     static let tools = utilityTools.map(\.schema)
     #if BENTOPOWER
     static let version = "0.5.2"
-    #elseif LAUNCHER || BENTOBAR
+    #elseif BENTOBAR
+    static let version = "2.2.2"
+    #elseif LAUNCHER
     static let version = "2.2.1"
     #else
     static let version = "2.2.0"

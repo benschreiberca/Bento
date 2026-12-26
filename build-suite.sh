@@ -22,7 +22,8 @@ for name in Bento BentoSnap BentoClip BentoBar; do
   esac
   version=2.2.0
   build=8
-  if [[ "$name" == Bento || "$name" == BentoBar ]]; then version=2.2.1; build=9; fi
+  if [[ "$name" == Bento ]]; then version=2.2.1; build=9; fi
+  if [[ "$name" == BentoBar ]]; then version=2.2.2; build=10; fi
   display="$name"
   if [[ "$name" == Bento ]]; then display="Bento Launcher"; fi
   app="$folder/$display.app"

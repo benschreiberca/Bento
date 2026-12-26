@@ -58,6 +58,27 @@ import AppKit
     precondition(BarGroup(name: "Network").widgetKind == .network)
     precondition(BarGroup(name: "Utilities").widgetKind == .utilities)
     precondition(BarGroup(name: "Music").widgetKind == .apps)
+    let wide = DashboardLayout(count: 7, available: CGSize(width: 1470, height: 923))
+    precondition(wide.columns == 7 && wide.rows == 1 && wide.size.width > 900)
+    let small = DashboardLayout(count: 7, available: CGSize(width: 900, height: 700))
+    precondition(small.columns == 4 && small.rows == 2)
+    let full = DashboardLayout(count: 24, available: CGSize(width: 1024, height: 720))
+    precondition(full.columns == 6 && full.rows == 4)
+    for count in 1...24 {
+      let layout = DashboardLayout(count: count, available: CGSize(width: 1024, height: 720))
+      precondition(layout.columns * layout.rows >= count && layout.size.width <= 976)
+      precondition(layout.size.height - layout.overviewHeight > 260)
+    }
+    let now = Date()
+    let reading = AppReading(
+      started: now.addingTimeInterval(-3720), bytes: nil, hidden: false, frontmost: false)
+    precondition(reading.duration(now: now) == "1h 2m")
+    let demand = DashboardDemand(groups: [
+      BarGroup(name: "Network", members: [BarMember(id: "A"), BarMember(id: "B", visible: false)]),
+      BarGroup(name: "Utilities", members: [BarMember(id: "A")]),
+      BarGroup(name: "Hidden", visible: false, members: [BarMember(id: "C")]),
+    ])
+    precondition(demand.ids == ["A"] && demand.network && demand.utilities)
     let initial = apply("status")
     precondition(initial["collapsed"] as? Bool == false)
     let apps = apply("apps", ["search": "AMb"])["apps"] as! [Object]

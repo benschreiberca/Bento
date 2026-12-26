@@ -4,7 +4,7 @@ Bento Launcher is the home for BentoClean, BentoSnap, BentoClip, BentoBar and Be
 
 ## Install or update this preview
 
-The Homebrew formula still installs the stable release. This branch builds Bento Launcher and BentoBar 2.2.1 alongside BentoClean, BentoClip and BentoSnap 2.2.0 for macOS 14 or later. Optional BentoPower 0.5.2 can also run on its own on macOS 12 or later. Use a recent Xcode installation and run these commands from a clean checkout of this branch.
+The Homebrew formula still installs the stable release. This branch builds Bento Launcher 2.2.1 and BentoBar 2.2.2 alongside BentoClean, BentoClip and BentoSnap 2.2.0 for macOS 14 or later. Optional BentoPower 0.5.2 can also run on its own on macOS 12 or later. Use a recent Xcode installation and run these commands from a clean checkout of this branch.
 
 ~~~sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
