@@ -92,7 +92,11 @@ import AppKit
       from: Data(
         #"{"name":"Work","id":"g","symbol":"star","visible":true,"members":[{"id":"a","visible":true}]}"#
           .utf8))
-    precondition(previous.layout == nil && previous.members.first?.pinned == nil)
+    precondition(previous.effectiveLayout == .rows && previous.members.first?.pinned == nil)
+    apply("edit_group", ["groupID": first, "layout": "tiles"])
+    precondition(model.state.groups[1].effectiveLayout == .tiles)
+    apply("edit_group", ["groupID": first, "layout": "rows"])
+    precondition((apply("status")["groups"] as! [Object])[0]["layout"] as? String == "rows")
     apply("add_app", ["groupID": first, "bundleID": "test.A"], reject: true)
     apply("edit_app", ["groupID": first, "bundleID": "test.B", "position": 1, "visible": false])
     precondition(model.state.groups[1].members.map(\.id) == ["test.B", "test.A"])

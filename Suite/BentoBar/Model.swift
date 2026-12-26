@@ -88,6 +88,7 @@ struct BarGroup: Codable, Equatable, Identifiable {
   var members: [BarMember] = []
   enum Layout: String, Codable { case tiles, rows }
   var layout: Layout?
+  var effectiveLayout: Layout { layout ?? .rows }
   var widget: WidgetKind?
   var visibleMembers: [BarMember] { members.filter(\.visible) }
 }
@@ -203,7 +204,7 @@ struct BarState: Codable, Equatable {
         ]
       }
       return [
-        "layout": (group.layout ?? .tiles).rawValue, "widget": group.widgetKind.rawValue,
+        "layout": group.effectiveLayout.rawValue, "widget": group.widgetKind.rawValue,
         "widgetSetting": group.widget?.rawValue ?? "auto",
         "groupID": group.id, "name": group.name, "symbol": group.symbol, "visible": group.visible,
         "position": index + 1, "members": members,

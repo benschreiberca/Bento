@@ -20,6 +20,9 @@ for name in Bento BentoSnap BentoClip BentoBar; do
     BentoBar) identity=local.trail.BarTrail ;;
     *) exit 1 ;;
   esac
+  version=2.2.0
+  build=8
+  if [[ "$name" == Bento || "$name" == BentoBar ]]; then version=2.2.1; build=9; fi
   display="$name"
   if [[ "$name" == Bento ]]; then display="Bento Launcher"; fi
   app="$folder/$display.app"
@@ -35,8 +38,8 @@ for name in Bento BentoSnap BentoClip BentoBar; do
   <key>CFBundleIdentifier</key><string>$identity</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>$name.icns</string>
-  <key>CFBundleShortVersionString</key><string>2.2.0</string>
-  <key>CFBundleVersion</key><string>8</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$build</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>

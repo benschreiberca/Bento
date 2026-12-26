@@ -102,14 +102,14 @@ struct BarWidget: View {
           .filter {
             query.isEmpty || model.app($0.id)?.name.localizedCaseInsensitiveContains(query) == true
           }
-        categoryGrid
+        categoryStrip
         hero(group)
         HStack {
           Text(group.name).font(.headline).lineLimit(1)
           Text("\(count(group))/\(group.visibleMembers.count) running").font(.caption)
             .monospacedDigit().foregroundStyle(.secondary)
           Spacer()
-          let tiles = group.layout != .rows
+          let tiles = group.effectiveLayout == .tiles
           Button {
             model.perform("edit_group", ["groupID": group.id, "layout": tiles ? "rows" : "tiles"])
           } label: {
@@ -143,8 +143,8 @@ struct BarWidget: View {
           }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           ScrollView {
-            if group.layout == .rows {
-              LazyVStack(spacing: 2) { ForEach(members) { member in row(member) } }
+            if group.effectiveLayout == .rows {
+              LazyVStack(spacing: 3) { ForEach(members) { member in row(member) } }
             } else {
               LazyVGrid(
                 columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8
@@ -187,31 +187,50 @@ struct BarWidget: View {
     }
   }
 
-  private var categoryGrid: some View {
-    ScrollView(.vertical, showsIndicators: groups.count > 6) {
-      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6)
-      {
-        ForEach(groups) { g in
-          let selected = group?.id == g.id
-          Button {
-            model.widgetSelection = g.id
-          } label: {
-            HStack(spacing: 5) {
-              Image(systemName: g.symbol).font(.system(size: 12, weight: .semibold))
-              Text(g.name).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(
-                0.77)
-            }.frame(maxWidth: .infinity).frame(height: 31)
-              .foregroundStyle(selected ? Color.white : Color.primary)
-              .background(
-                selected ? accent : Color.primary.opacity(0.06),
-                in: RoundedRectangle(cornerRadius: 9)
-              )
-              .contentShape(Rectangle())
-          }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-            .help("\(g.name) · \(count(g)) running")
-        }
+  private var categoryStrip: some View {
+    HStack(spacing: 6) {
+      ScrollViewReader { reader in
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 6) {
+            ForEach(groups) { g in
+              let selected = group?.id == g.id
+              Button {
+                model.widgetSelection = g.id
+              } label: {
+                HStack(spacing: 6) {
+                  Image(systemName: g.symbol).font(.system(size: 13, weight: .semibold))
+                  Text(g.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                }
+                .padding(.horizontal, 6).frame(height: 38)
+                .containerRelativeFrame(.horizontal, count: 3, span: 1, spacing: 6)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(
+                  selected ? accent : Color.primary.opacity(0.065),
+                  in: RoundedRectangle(cornerRadius: 11)
+                )
+                .contentShape(Rectangle())
+              }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                .help("\(g.name) · \(count(g)) running").id(g.id)
+            }
+          }.scrollTargetLayout()
+        }.scrollTargetBehavior(.viewAligned)
+          .onChange(of: group?.id, initial: true) { _, id in
+            if let id { reader.scrollTo(id, anchor: .center) }
+          }
       }
-    }.frame(height: groups.count > 3 ? 68 : 31)
+      Menu {
+        ForEach(groups) { g in
+          Button(g.name, systemImage: g.id == group?.id ? "checkmark" : g.symbol) {
+            model.widgetSelection = g.id
+          }
+        }
+      } label: {
+        Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
+          .frame(width: 30, height: 36)
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("All groups").accessibilityLabel("All groups")
+    }.frame(height: 38)
   }
 
   private func hero(_ group: BarGroup) -> some View {
@@ -285,12 +304,14 @@ struct BarWidget: View {
           }.accessibilityHidden(true)
         }
       }
-    }.foregroundStyle(.white).padding(15).frame(maxWidth: .infinity).frame(height: 112)
-      .background(
-        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
-        in: RoundedRectangle(cornerRadius: 16)
-      )
-      .task(id: kind) { await metrics.watch(kind) }
+    }.foregroundStyle(.white).padding(15).frame(maxWidth: .infinity).frame(
+      height: kind == .apps ? 88 : 110
+    )
+    .background(
+      LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+      in: RoundedRectangle(cornerRadius: 16)
+    )
+    .task(id: kind) { await metrics.watch(kind) }
   }
 
   private func metric<Chart: View>(
@@ -483,7 +504,7 @@ struct BarWidget: View {
         } label: {
           HStack(spacing: 9) {
             if member.pinned == true { Image(systemName: "pin.fill").foregroundStyle(accent) }
-            icon(app, 29)
+            icon(app, 26)
             Text(app.name).lineLimit(1).font(.system(size: 13, weight: .medium))
             if active {
               Circle().fill(.green).frame(width: 7, height: 7).accessibilityLabel("Running")
@@ -493,10 +514,10 @@ struct BarWidget: View {
           }.contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("\(action) \(app.name)")
         actions(member, app)
-      }.padding(.horizontal, 7).frame(height: 38)
+      }.padding(.horizontal, 12).frame(height: 35)
         .background(
-          hovered == member.id ? Color.accentColor.opacity(0.11) : Color.clear,
-          in: RoundedRectangle(cornerRadius: 8)
+          hovered == member.id ? accent.opacity(0.14) : Color.primary.opacity(0.045),
+          in: RoundedRectangle(cornerRadius: 11)
         )
         .onHover { inside in hovered = inside ? member.id : nil }
     } else {

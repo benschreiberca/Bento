@@ -2,7 +2,7 @@
 
 The launcher and each app have independent local stdio servers. Register the executables for the utilities you actually use. They work with clients that can launch a local MCP process. A hosted client requiring a remote HTTP endpoint needs a separate integration. Bento provides no network relay.
 
-The five core apps offer 30 tools. BentoPower adds two read-only tools. In the [preview launcher](BentoHome.md), use each row’s MCP switch to review access or turn it off. Right-click a row for the current server path. Each session starts off. Registration alone grants no access.
+The five core apps offer 30 tools. BentoPower adds two read-only tools. In the [preview launcher](BentoHome.md), use each row’s MCP switch to review access or turn it off. Use **Activate MCP for All** to start sessions for the launcher and all installed utilities together. **Turn All Off** ends them. These actions are available only from the launcher window. Right-click a row for the current server path. Each session starts off. Registration alone grants no access.
 
 ## BentoBar example
 

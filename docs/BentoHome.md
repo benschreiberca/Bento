@@ -4,7 +4,7 @@ Bento Launcher is the home for BentoClean, BentoSnap, BentoClip, BentoBar and Be
 
 ## Install or update this preview
 
-The Homebrew formula still installs the stable release. This branch builds Bento Launcher and the four core utilities at 2.2.0 for macOS 14 or later. Optional BentoPower 0.5.2 can also run on its own on macOS 12 or later. Use a recent Xcode installation and run these commands from a clean checkout of this branch.
+The Homebrew formula still installs the stable release. This branch builds Bento Launcher and BentoBar 2.2.1 alongside BentoClean, BentoClip and BentoSnap 2.2.0 for macOS 14 or later. Optional BentoPower 0.5.2 can also run on its own on macOS 12 or later. Use a recent Xcode installation and run these commands from a clean checkout of this branch.
 
 ~~~sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -29,7 +29,9 @@ The launcher compares installed versions with the included catalog at startup. *
 
 ## Manage MCP
 
-Each switch applies to one app. Turning one on shows the tools it exposes and asks for local confirmation. If needed, the app opens first. Turn the switch off to end the session. The launcher’s own switch is in the footer. Register the server path once in a compatible local client. See [client setup](SuiteAgents.md).
+**Activate MCP for All** starts a session for the launcher and each installed utility in one click. Closed utilities open in the background. The count includes the launcher. **Turn All Off** ends the sessions without opening closed apps. Neither button changes login settings, registers clients or grants macOS permissions. An individual app’s access ends when it quits. Failed attempts are listed by name, and the other apps keep their individual results.
+
+Each individual switch applies to one app. Turning one on shows the tools it exposes and asks for local confirmation. If needed, the app opens first. Turn the switch off to end the session. The launcher’s own switch is in the footer. Register the server path once in a compatible local client. See [client setup](SuiteAgents.md).
 
 A running utility reports its own state through a separate, local management connection. It checks the connecting executable against the expected launcher and the launcher checks the utility. An older copy can show read-only status when its local endpoint can be verified. Use **Switch…** to manage the new copy. **MCP unknown** means that access could not be confirmed. Check the active app directly or quit it to end its session.
 

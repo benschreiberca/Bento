@@ -15,6 +15,7 @@ import SwiftUI
   @Published var failed = false
   @Published var access: [BentoItem: Bool] = [:]
   @Published var changing = Set<BentoItem>()
+  @Published private(set) var bulkChange: Bool?
   @Published var consent: BentoItem?
   @Published var migrate: BentoItem?
   private var review = UUID()
@@ -156,49 +157,92 @@ import SwiftUI
   }
 
   func change(_ item: BentoItem, to enabled: Bool) {
-    guard !changing.contains(item), !starting.contains(item) else { return }
+    guard bulkChange == nil, !changing.contains(item), !starting.contains(item) else { return }
     updateRunning()
-    guard !otherCopies.contains(item), let url = item.installed(in: directory),
-      url == urls[item], item.isIntact(at: url)
-    else {
-      error = "Check the installation of \(item.rawValue) and close any other copy first."
-      return
-    }
     changing.insert(item)
     Task {
-      defer {
-        changing.remove(item)
-        updateRunning()
-      }
-      let launch = !running.contains(item)
-      if launch {
-        guard enabled else { return }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        do {
-          _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
-        } catch {
-          self.error = error.localizedDescription
-          return
-        }
-      }
-      let result = await Task.detached { () -> Bool? in
-        for _ in 0..<(launch ? 32 : 1) {
-          if let value = LauncherAccess.request(.status, app: url, name: item.rawValue) {
-            if value == enabled { return value }
-            return LauncherAccess.request(
-              enabled ? .enable : .disable, app: url, name: item.rawValue)
-          }
-          try? await Task.sleep(for: .milliseconds(150))
-        }
-        return nil
-      }.value
-      access[item] = result
-      if result != enabled {
+      let ok = await applyAccess(item, to: enabled)
+      changing.remove(item)
+      updateRunning()
+      if !ok {
         error =
-          "Couldn’t confirm MCP \(enabled ? "on" : "off") for \(item.rawValue). Check the switch in the app. Quitting the app ends access."
+          "Couldn’t confirm MCP \(enabled ? "on" : "off") for \(item.rawValue). Check its switch and close any other copy."
       }
     }
+  }
+
+  // Only the launcher UI can start a batch. Each app still checks the local peer.
+  func changeAll(to enabled: Bool, agent: SuiteAgent) {
+    guard bulkChange == nil, changing.isEmpty, starting.isEmpty else { return }
+    refresh()
+    bulkChange = enabled
+    let targets = BentoItem.allCases.filter { urls[$0] != nil }
+    changing = Set(targets)
+    if enabled { agent.start() } else { agent.stop() }
+    Task {
+      let failures = await Self.batch(targets: targets, launcherOK: agent.enabled == enabled) {
+        item in
+        await self.applyAccess(item, to: enabled)
+      }
+      changing.removeAll()
+      bulkChange = nil
+      updateRunning()
+      if !failures.isEmpty {
+        error =
+          "Couldn’t confirm MCP \(enabled ? "on" : "off") for " + failures.joined(separator: ", ")
+          + ". Check these apps individually and close any other copies. Other switches reflect their own results."
+      }
+    }
+  }
+
+  static func batch(
+    targets: [BentoItem], launcherOK: Bool,
+    apply: @escaping @MainActor (BentoItem) async -> Bool
+  ) async -> [String] {
+    var failed = Set<BentoItem>()
+    await withTaskGroup(of: (BentoItem, Bool).self) { group in
+      for item in targets {
+        group.addTask { (item, await apply(item)) }
+      }
+      for await (item, ok) in group where !ok { failed.insert(item) }
+    }
+    return (launcherOK ? [] : ["Bento Launcher"])
+      + targets.filter { failed.contains($0) }.map(\.rawValue)
+  }
+
+  private func applyAccess(_ item: BentoItem, to enabled: Bool) async -> Bool {
+    guard !otherCopies.contains(item), let url = item.installed(in: directory),
+      url == urls[item], item.isIntact(at: url)
+    else { return false }
+    let launch = !running.contains(item)
+    if launch {
+      guard enabled else {
+        access[item] = nil
+        return true
+      }
+      let config = NSWorkspace.OpenConfiguration()
+      config.activates = false
+      config.hides = true
+      do {
+        _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+      } catch { return false }
+    }
+    let result = await Task.detached { () -> Bool? in
+      for _ in 0..<(launch ? 32 : 4) {
+        if let value = LauncherAccess.request(.status, app: url, name: item.rawValue) {
+          if value == enabled { return value }
+          guard
+            LauncherAccess.request(enabled ? .enable : .disable, app: url, name: item.rawValue)
+              == enabled
+          else { return nil }
+          return LauncherAccess.request(.status, app: url, name: item.rawValue)
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+      }
+      return nil
+    }.value
+    access[item] = result
+    return result == enabled
   }
   // Only the local Switch button can request a graceful quit. Never force-quit on timeout.
   func switchCopy(_ item: BentoItem) {
@@ -380,8 +424,9 @@ struct LauncherRow: View {
               ? "Opening…" : other ? "Switch…" : active ? "Show" : "Open"
           ) {
             if other { model.migrate = item } else { model.open(item) }
-          }.disabled(model.starting.contains(item)).accessibilityLabel(
-            (other ? "Switch to " : "Open ") + item.rawValue)
+          }.disabled(model.starting.contains(item) || model.changing.contains(item))
+            .accessibilityLabel(
+              (other ? "Switch to " : "Open ") + item.rawValue)
         } else {
           Link("Get app ↗", destination: VersionCatalog.guide)
         }
@@ -405,6 +450,36 @@ struct LauncherRow: View {
 struct LauncherView: View {
   @ObservedObject var model: Launcher
   @ObservedObject var agent: SuiteAgent
+  private var allControls: some View {
+    let active =
+      model.urls.keys.filter {
+        model.access[$0] == true && model.running.contains($0) && !model.otherCopies.contains($0)
+      }.count + (agent.enabled ? 1 : 0)
+    let total = model.urls.count + 1
+    let unknown = model.urls.keys.filter {
+      model.otherCopies.contains($0) || (model.running.contains($0) && model.access[$0] == nil)
+    }.count
+    return HStack(spacing: 10) {
+      if let enabling = model.bulkChange {
+        ProgressView().controlSize(.small)
+        Text(enabling ? "Activating MCP…" : "Stopping MCP…")
+      } else {
+        Text(
+          unknown == 0
+            ? "MCP · \(active) of \(total) on" : "MCP · \(active) on · \(unknown) unknown"
+        )
+        .monospacedDigit().foregroundStyle(.secondary)
+      }
+      Button("Activate MCP for All") { model.changeAll(to: true, agent: agent) }
+        .buttonStyle(.borderedProminent).disabled(active == total)
+        .help(
+          "Open installed Bento apps and enable their MCP tools, including the launcher, until each app quits."
+        )
+      Button("Turn All Off") { model.changeAll(to: false, agent: agent) }
+        .help("End all installed Bento MCP sessions without quitting the apps.")
+    }.font(.callout.weight(.medium))
+      .disabled(model.bulkChange != nil || !model.changing.isEmpty || !model.starting.isEmpty)
+  }
   private var header: some View {
     HStack(spacing: 14) {
       Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
@@ -461,6 +536,8 @@ struct LauncherView: View {
             Link("Bento Launcher " + target + " ↗", destination: VersionCatalog.guide)
           }
           Spacer()
+          allControls
+          Divider().frame(height: 16)
           Button {
             NSWorkspace.shared.open(model.directory)
           } label: {
@@ -474,7 +551,7 @@ struct LauncherView: View {
           }
         }.modifier(SuiteSurface())
         Text(
-          "MCP gives agents access to one app until it quits. Right-click an app to copy its server path."
+          "Activate All opens installed Bento apps. Local processes can use each app’s MCP tools until you turn access off or quit that app."
         )
         .font(.callout).foregroundStyle(.secondary).padding(.leading, 4)
       }.frame(maxHeight: .infinity, alignment: .top).padding(20)
@@ -482,14 +559,16 @@ struct LauncherView: View {
       HStack(spacing: 10) {
         Label("Bento Launcher", systemImage: "square.grid.2x2.fill").fontWeight(.medium)
         Spacer()
-        Button("MCP Setup…") { agent.setup = true }.buttonStyle(.link)
+        Button("MCP Setup…") { agent.setup = true }.buttonStyle(.link).disabled(
+          model.bulkChange != nil)
         Divider().frame(height: 14)
         Toggle(
           agent.enabled ? "Launcher MCP On" : "Launcher MCP Off",
           isOn: Binding(
             get: { agent.enabled }, set: { if $0 { agent.setup = true } else { agent.stop() } }
           )
-        ).toggleStyle(.switch).controlSize(.small).fontWeight(.semibold)
+        ).toggleStyle(.switch).controlSize(.small).fontWeight(.semibold).disabled(
+          model.bulkChange != nil)
       }.font(.callout).padding(.horizontal, 22).frame(height: 40).background(.bar)
     }.frame(minWidth: 860, minHeight: 635)
       .alert(

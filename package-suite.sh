@@ -13,7 +13,7 @@ else
 fi
 mkdir -p .build/installers
 work=$(mktemp -d "$PWD/.build/installer.XXXXXXXX")
-dest="$PWD/.build/installers/Bento-Suite-2.2.0-$(uname -m).pkg"
+dest="$PWD/.build/installers/Bento-Suite-2.2.1-$(uname -m).pkg"
 mkdir "$work/apps"
 for name in "Bento Launcher" BentoClean BentoClip BentoSnap BentoBar; do
   ditto --noextattr --norsrc "$source_dir/$name.app" "$work/apps/$name.app"
@@ -33,7 +33,7 @@ for entry in entries:
 file.write_bytes(plistlib.dumps(entries))
 PY
 pkgbuild --root "$work/apps" --component-plist "$work/components.plist" \
-  --identifier local.trail.suite --version 2.2.0 --ownership recommended \
+  --identifier local.trail.suite --version 2.2.1 --ownership recommended \
   --install-location "/Applications/Bento Suite" "$work/Bento.pkg"
 pkgutil --expand-full "$work/Bento.pkg" "$work/check"
 python3 - "$work/check/PackageInfo" <<'PY'

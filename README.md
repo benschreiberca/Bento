@@ -1,6 +1,6 @@
 # Bento for macOS
 
-**[Bento Launcher preview](docs/BentoHome.md)** brings five independent utilities together. Check versions, open an app or control its MCP session from one window. Return from any utility using **Back to Bento Launcher**.
+**[Bento Launcher preview](docs/BentoHome.md)** brings five independent utilities together. Check versions, open an app or manage MCP for one app or the entire suite from one window. Return from any utility using **Back to Bento Launcher**.
 
 <img src="docs/images/bento-family.png" width="800" alt="The six Bento apps and their four menu bar icons share two stacked tiles on the left.">
 

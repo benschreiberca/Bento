@@ -1,6 +1,6 @@
 # Installing Bento
 
-**Preview branch** · See [Bento Launcher and BentoPower](BentoHome.md) for the 2.2.0 preview, per-app MCP switches and manual updates. The stable release is described below.
+**Preview branch** · See [Bento Launcher and BentoPower](BentoHome.md) for the 2.2.1 preview, individual and suite-wide MCP controls and manual updates. The stable release is described below.
 
 Choose one installation method. All five apps remain separate processes and share a folder. No option enables an MCP session, grants Accessibility or starts clipboard recording. Close older copies before switching installations. Finish pending BentoClean undo operations first, and save anything you want to keep from BentoClip before quitting it.
 

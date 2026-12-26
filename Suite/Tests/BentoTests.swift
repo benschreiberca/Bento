@@ -1,7 +1,21 @@
 import Foundation
 
 @main struct BentoTests {
-  static func main() throws {
+  @MainActor static func main() async throws {
+    var seen = [BentoItem: Int]()
+    let failures = await Launcher.batch(targets: BentoItem.allCases, launcherOK: true) { item in
+      seen[item, default: 0] += 1
+      return item != .clip && item != .power
+    }
+    precondition(seen.count == 5 && seen.values.allSatisfy { $0 == 1 })
+    precondition(failures == ["BentoClip", "BentoPower"])
+    let empty = await Launcher.batch(targets: [], launcherOK: false) { _ in
+      fatalError("No utilities installed")
+    }
+    precondition(empty == ["Bento Launcher"])
+    let success = await Launcher.batch(targets: [.app, .bar], launcherOK: true) { _ in true }
+    precondition(success.isEmpty)
+    precondition(Set(utilityTools.map(\.name)) == ["bento_status", "bento_request_open"])
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: root) }
@@ -17,7 +31,7 @@ import Foundation
     precondition(versions.status("BentoPower", installed: "0.10.0") == .newer)
     precondition(versions.status("BentoPower", installed: nil) == .unknown)
     precondition(versions.status("BentoPower", installed: "0.x") == .unknown)
-    precondition(versions.status("Bento", installed: "2.2") == .current)
+    precondition(versions.status("Bento", installed: "2.2.1") == .current)
     precondition((try? VersionCatalog.decode(Data("{}".utf8))) == nil)
     var bad = versions.apps
     bad["BentoPower"] = "https://invalid.example/"

@@ -12,7 +12,7 @@ BentoBar runs independently. Closing its window leaves the menu control availabl
 
 ## Customize a dashboard
 
-Click a group icon or the main BentoBar symbol. Right-click for the classic menu. Choose a group in the panel and use the layout button beside **All / Running** to switch between tiles and rows. Each group remembers its own choice. Pins move to the front of the panel without changing the order in the editor. Hidden apps stay out of search. Type part of a name in the bottom field and press Return to open the first available match.
+Click a group icon or the main BentoBar symbol. Right-click for the classic menu. Scroll horizontally through the group tiles, or choose **All groups** using the down arrow. Apps appear in a vertical list by default. The layout button beside **All / Running** switches between rows and a grid of app tiles. Each group remembers its own choice. Pins move to the front of the panel without changing the order in the editor. Hidden apps stay out of search. Type part of a name in the bottom field and press Return to open the first available match.
 
 Use the sliders beside search or the editor’s **Widget** picker to choose a dashboard.
 
