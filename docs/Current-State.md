@@ -1,5 +1,7 @@
 # Bento 2.0.0 · Current state
 
+**Preview branch** · See [Bento Launcher and BentoPower](BentoHome.md) for the 2.1.0 preview, per-app MCP switches and manual updates. The stable release is described below.
+
 December 22, 2026 · [Install](Installation.md) · [Vision](Vision.md)
 
 Bento ships as five independently runnable Mac apps in one folder. Use the launcher or open any utility directly. The four utilities work with the launcher closed. This release carries forward the existing Trail tools under their Bento names.

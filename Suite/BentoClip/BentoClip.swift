@@ -112,6 +112,7 @@ private struct ClipWindow: View {
 
   private var sidebar: some View {
     VStack(alignment: .leading, spacing: 14) {
+      BentoHomeButton()
       HStack {
         SuiteSymbol(icon: "lock.fill", tint: .teal)
         Text("Private history").font(.headline)

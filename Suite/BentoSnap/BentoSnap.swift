@@ -76,7 +76,8 @@ private struct WindowSidebar: View {
   @ObservedObject var model: WindowModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 19) {
+    VStack(alignment: .leading, spacing: 15) {
+      BentoHomeButton()
       HStack {
         SuiteSymbol(icon: "rectangle.split.2x1", tint: .blue)
         Text("BentoSnap").font(.title2.bold())

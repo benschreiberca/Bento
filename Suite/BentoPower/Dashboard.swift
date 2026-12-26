@@ -272,6 +272,7 @@ struct Dashboard: View {
   }
   private var sidebar: some View {
     VStack(alignment: .leading, spacing: 4) {
+      BentoHomeButton().padding(.leading, 9).padding(.bottom, 10)
       HStack(spacing: 7) {
         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 39, height: 39)
         Text("BentoPower").font(.system(size: 18, weight: .bold, design: .rounded))

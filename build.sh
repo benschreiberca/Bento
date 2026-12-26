@@ -7,7 +7,7 @@ mkdir -p "$contents/MacOS" "$contents/Resources" ".build/BentoClean.iconset"
 plutil -lint Info.plist
 cp Info.plist "$contents"
 swift Icon.swift .build/BentoClean.iconset "$contents/Resources/BentoClean.icns"
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library -O BentoClean.swift ScanCore.swift SuiteUI.swift AgentTransport.swift AgentControl.swift -o "$contents/MacOS/BentoClean"
+swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library -O BentoClean.swift ScanCore.swift SuiteUI.swift AgentTransport.swift Suite/Shared/LauncherAccess.swift AgentControl.swift -o "$contents/MacOS/BentoClean"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library -O -D BRIDGE AgentTransport.swift -o "$contents/MacOS/bentoclean-mcp"
 codesign --force --sign - --identifier local.apptrail.mcp "$contents/MacOS/bentoclean-mcp"
 codesign --force --sign - --identifier local.apptrail.Uninstaller "$out"

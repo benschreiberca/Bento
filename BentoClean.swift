@@ -12,9 +12,12 @@ import UniformTypeIdentifiers
 
   @MainActor final class Session: ObservableObject {
     let agent = AgentListener()
+    let launcherPanel = LauncherPanel()
     var agentEpoch = UUID()
     var reviewID = UUID()
-    @Published var agentEnabled = false
+    @Published var agentEnabled = false {
+      didSet { if oldValue != agentEnabled { LauncherAccess.notify() } }
+    }
     @Published var showAgents = false
     @Published var agentOpen: Product?
     @Published var agentUndo = false
@@ -348,6 +351,7 @@ import UniformTypeIdentifiers
     @FocusState private var searching: Bool
     var body: some View {
       VStack(spacing: 0) {
+        BentoHomeButton().padding(.horizontal, 15).padding(.top, 15)
         HStack(spacing: 7) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
           TextField("Search apps", text: $model.search).textFieldStyle(.plain).focused($searching)
@@ -944,7 +948,15 @@ import UniformTypeIdentifiers
           Label("How It Works", systemImage: "questionmark.circle")
         }.help("How it works")
       }
-      .onAppear { model.refresh() }
+      .onAppear { [model] in
+        model.refresh()
+        model.launcherPanel.listen { [weak model] command in
+          guard let model else { return false }
+          if command == .enable && !model.agentEnabled { model.setAgent(true) }
+          if command == .disable && model.agentEnabled { model.setAgent(false) }
+          return model.agentEnabled
+        }
+      }
       .onReceive(
         NSWorkspace.shared.notificationCenter.publisher(
           for: NSWorkspace.didLaunchApplicationNotification)

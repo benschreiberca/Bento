@@ -8,18 +8,82 @@ import SwiftUI
   @Published var pending: BentoItem?
   @Published var error: String?
   @Published var starting = Set<BentoItem>()
+  @Published var versions: [BentoItem: String] = [:]
+  @Published var catalog: VersionCatalog?
+  @Published var checked: Date?
+  @Published var checking = false
+  @Published var failed = false
+  @Published var access: [BentoItem: Bool] = [:]
+  @Published var changing = Set<BentoItem>()
+  @Published var consent: BentoItem?
+  @Published var migrate: BentoItem?
+  private var review = UUID()
   let directory: URL
+  let launcherVersion: String?
+  private static let cacheKey = "BentoPreviewCatalogV1"
+  var updates: Int {
+    let names = versions.map { ($0.key.rawValue, $0.value) } + [("Bento", launcherVersion ?? "")]
+    return names.filter { name, version in
+      if case .update = catalog?.status(name, installed: version) { return true }
+      return false
+    }.count
+  }
+  var checkLabel: String {
+    if checking { return "Checking GitHub…" }
+    if failed { return "Check failed · Showing saved versions" }
+    if let checked { return "Checked " + checked.formatted(date: .abbreviated, time: .shortened) }
+    return "Using included versions"
+  }
+  func checkForUpdates() {
+    guard !checking else { return }
+    refresh()
+    checking = true
+    failed = false
+    Task {
+      defer { checking = false }
+      do {
+        let data = try await VersionCatalog.fetch()
+        let result = try VersionCatalog.decode(data)
+        let now = Date()
+        catalog = result
+        checked = now
+        UserDefaults.standard.set(["data": data, "date": now], forKey: Self.cacheKey)
+        refresh()
+      } catch { failed = true }
+    }
+  }
+
   init(directory: URL = Bundle.main.bundleURL.deletingLastPathComponent()) {
     self.directory = directory
+    let home = directory.appendingPathComponent("Bento Launcher.app")
+    launcherVersion = BentoBundle.version(at: home)
+    if let data = try? Data(
+      contentsOf: home.appendingPathComponent("Contents/Resources/BentoVersions.json"))
+    {
+      catalog = try? VersionCatalog.decode(data)
+    }
+    if let saved = UserDefaults.standard.dictionary(forKey: Self.cacheKey),
+      let date = saved["date"] as? Date, let data = saved["data"] as? Data,
+      let previous = try? VersionCatalog.decode(data),
+      previous.apps.allSatisfy({ key, version in
+        if case .update = catalog?.status(key, installed: version) { return false }
+        return true
+      })
+    {
+      catalog = previous
+      checked = date
+    }
     refresh()
   }
 
   func refresh() {
     urls = [:]
     icons = [:]
+    versions = [:]
     for item in BentoItem.allCases {
-      guard let url = item.sibling(in: directory) else { continue }
+      guard let url = item.installed(in: directory) else { continue }
       urls[item] = url
+      versions[item] = BentoBundle.version(at: url)
       if let image = NSImage(
         contentsOf: url.appendingPathComponent("Contents/Resources/" + item.rawValue + ".icns"))
       {
@@ -30,9 +94,27 @@ import SwiftUI
     }
     updateRunning()
   }
+  // Older releases have no management listener. Probe only the session socket and
+  // authenticate the live peer. No MCP tool or user data is requested.
+  nonisolated private static func olderSession(_ item: BentoItem, url: URL) -> Bool? {
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { return nil }
+    defer { close(fd) }
+    let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+      "Library/Application Support/" + item.rawValue + "/control.sock"
+    ).path
+    guard Channel.address(path: path, { Darwin.connect(fd, $0, $1) }) == 0 else {
+      return errno == ENOENT || errno == ECONNREFUSED ? false : nil
+    }
+    guard Channel.configure(fd), LauncherAccess.isPeer(fd, app: url, executable: item.rawValue)
+    else { return nil }
+    return true
+  }
+
   func updateRunning() {
     var local = Set<BentoItem>()
     var outside = Set<BentoItem>()
+    var otherURLs: [BentoItem: [URL]] = [:]
     for item in BentoItem.allCases {
       for app in NSRunningApplication.runningApplications(withBundleIdentifier: item.identifier) {
         if let url = urls[item],
@@ -41,18 +123,115 @@ import SwiftUI
           local.insert(item)
         } else {
           outside.insert(item)
+          if let url = app.bundleURL { otherURLs[item, default: []].append(url) }
         }
       }
     }
     running = local
     otherCopies = outside
+    let token = UUID()
+    review = token
+    for item in BentoItem.allCases {
+      if outside.contains(item), !local.contains(item), let paths = otherURLs[item],
+        paths.count == 1, let old = paths.first
+      {
+        Task {
+          let previous = await Task.detached { Self.olderSession(item, url: old) }.value
+          if review == token { access[item] = previous }
+        }
+        continue
+      }
+      guard let url = urls[item], local.contains(item), !outside.contains(item) else {
+        access[item] = nil
+        continue
+      }
+      guard !changing.contains(item) else { continue }
+      Task {
+        let answer = await Task.detached {
+          LauncherAccess.request(.status, app: url, name: item.rawValue)
+        }.value
+        if review == token, !changing.contains(item) { access[item] = answer }
+      }
+    }
   }
+
+  func change(_ item: BentoItem, to enabled: Bool) {
+    guard !changing.contains(item), !starting.contains(item) else { return }
+    updateRunning()
+    guard !otherCopies.contains(item), let url = item.installed(in: directory),
+      url == urls[item], item.isIntact(at: url)
+    else {
+      error = "Check the installation of \(item.rawValue) and close any other copy first."
+      return
+    }
+    changing.insert(item)
+    Task {
+      defer {
+        changing.remove(item)
+        updateRunning()
+      }
+      let launch = !running.contains(item)
+      if launch {
+        guard enabled else { return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        do {
+          _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        } catch {
+          self.error = error.localizedDescription
+          return
+        }
+      }
+      let result = await Task.detached { () -> Bool? in
+        for _ in 0..<(launch ? 32 : 1) {
+          if let value = LauncherAccess.request(.status, app: url, name: item.rawValue) {
+            if value == enabled { return value }
+            return LauncherAccess.request(
+              enabled ? .enable : .disable, app: url, name: item.rawValue)
+          }
+          try? await Task.sleep(for: .milliseconds(150))
+        }
+        return nil
+      }.value
+      access[item] = result
+      if result != enabled {
+        error =
+          "Couldn’t confirm MCP \(enabled ? "on" : "off") for \(item.rawValue). Check the switch in the app. Quitting the app ends access."
+      }
+    }
+  }
+  // Only the local Switch button can request a graceful quit. Never force-quit on timeout.
+  func switchCopy(_ item: BentoItem) {
+    let copies = NSRunningApplication.runningApplications(withBundleIdentifier: item.identifier)
+    guard copies.count == 1, let previous = copies.first, let old = previous.bundleURL,
+      let installed = item.installed(in: directory), item.isIntact(at: installed),
+      old.resolvingSymlinksInPath().path != installed.resolvingSymlinksInPath().path,
+      old.lastPathComponent == item.rawValue + ".app", previous.terminate()
+    else {
+      error = "Quit the older copy of \(item.rawValue) first."
+      return
+    }
+    starting.insert(item)
+    Task {
+      for _ in 0..<60 {
+        if previous.isTerminated { break }
+        try? await Task.sleep(for: .milliseconds(100))
+      }
+      starting.remove(item)
+      if previous.isTerminated {
+        open(item)
+      } else {
+        error = "\(item.rawValue) is still running. Finish any prompts in the old copy first."
+      }
+    }
+  }
+
   func open(_ item: BentoItem) {
     guard !starting.contains(item) else { return }
-    guard let url = item.sibling(in: directory) else {
-      refresh()
+    refresh()
+    guard let url = urls[item] else {
       error =
-        "Keep \(item.rawValue).app in the same folder as Bento.app. The copy is missing or has an unexpected identity."
+        "Could not find a verified installation of \(item.rawValue). Check its location or restore the app."
       return
     }
     guard item.isIntact(at: url) else {
@@ -79,11 +258,12 @@ import SwiftUI
   }
   func handle(_ name: String, _ args: Object) -> Object {
     if name == "bento_status" {
-      updateRunning()
+      refresh()
       return [
         "utilities": BentoItem.allCases.map { item -> Object in
           [
-            "app": item.rawValue, "available": item.sibling(in: directory) != nil,
+            "app": item.rawValue, "available": urls[item] != nil,
+            "version": versions[item] ?? "Unknown",
             "running": running.contains(item), "anotherCopyRunning": otherCopies.contains(item),
             "accessDescription": item.permission,
           ]
@@ -91,11 +271,14 @@ import SwiftUI
       ]
     }
     guard name == "bento_request_open", let label = args["app"] as? String,
-      let item = BentoItem(rawValue: label), item.sibling(in: directory) != nil
+      let item = BentoItem(rawValue: label), item.installed(in: directory) != nil
     else {
       return ["error": "Choose an available utility by its exact name."]
     }
-    guard pending == nil, error == nil, starting.isEmpty, NSApp.modalWindow == nil else {
+    guard pending == nil, consent == nil, migrate == nil, changing.isEmpty, error == nil,
+      starting.isEmpty,
+      NSApp.modalWindow == nil
+    else {
       return ["error": "Finish the current request first."]
     }
     NSApp.activate(ignoringOtherApps: true)
@@ -105,143 +288,280 @@ import SwiftUI
   }
 }
 
-struct LauncherCard: View {
+struct LauncherRow: View {
   @ObservedObject var model: Launcher
   let item: BentoItem
-  var body: some View {
-    let ready = model.urls[item] != nil
-    let active = model.running.contains(item)
-    VStack(alignment: .leading, spacing: 11) {
-      HStack(spacing: 10) {
-        if let icon = model.icons[item] {
-          Image(nsImage: icon).resizable().interpolation(.high).frame(width: 56, height: 56)
-            .accessibilityHidden(true)
+  private var installed: Bool { model.urls[item] != nil }
+  private var active: Bool { model.running.contains(item) }
+  private var other: Bool { model.otherCopies.contains(item) }
+  @ViewBuilder private var mcp: some View {
+    let on = model.access[item] == true
+    if model.changing.contains(item) {
+      ProgressView().controlSize(.small)
+    } else if other || (active && model.access[item] == nil) {
+      Button(model.access[item].map { $0 ? "MCP On ↗" : "MCP Off ↗" } ?? "MCP unknown") {
+        model.updateRunning()
+        model.error =
+          other
+          ? "Another copy of \(item.rawValue) is running. Its access is managed in that copy. Use Switch to reopen it here."
+          : "Open the latest \(item.rawValue) to control MCP. If it’s starting, try again in a moment."
+      }.buttonStyle(.link).foregroundStyle(.orange)
+    } else if installed {
+      Toggle(
+        isOn: Binding(
+          get: { on },
+          set: { value in
+            if value { model.consent = item } else { model.change(item, to: false) }
+          })
+      ) {
+        Text(on ? "MCP On" : "MCP Off").font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(on ? Color.accentColor : Color.secondary).frame(
+            width: 58, alignment: .leading)
+      }.toggleStyle(.switch).controlSize(.small)
+        .disabled(model.starting.contains(item))
+        .accessibilityLabel(item.rawValue + " MCP")
+        .help(on ? "Stop agent access" : "Review and enable agent access until this app quits")
+    } else {
+      Text("—").foregroundStyle(.secondary)
+    }
+  }
+  @ViewBuilder private var version: some View {
+    if !installed {
+      Text("Not installed").foregroundStyle(.secondary)
+    } else {
+      let value = model.versions[item]
+      Text("Installed · " + (value ?? "Unknown")).font(.callout).monospacedDigit()
+      switch model.catalog?.status(item.rawValue, installed: value) ?? .unknown {
+      case .update(let target):
+        Link(destination: VersionCatalog.guide) {
+          Label("Update to " + target, systemImage: "arrow.up.right.square")
+        }.font(.callout.weight(.semibold))
+      case .current:
+        if model.checked != nil && !model.failed {
+          Label("Up to date", systemImage: "checkmark.circle").foregroundStyle(.green).font(
+            .callout)
         } else {
-          Image(systemName: "app.dashed").font(.largeTitle).frame(width: 56, height: 56)
+          Text("Matches catalog").foregroundStyle(.secondary).font(.callout)
         }
-        VStack(alignment: .leading, spacing: 4) {
-          Text(item.rawValue).font(.system(size: 19, weight: .semibold))
-          HStack(spacing: 6) {
-            Circle().fill(
-              !ready ? Color.orange : active ? Color.green : Color.secondary.opacity(0.45)
-            )
-            .frame(width: 7, height: 7)
-            Text(
-              !ready
-                ? "Unavailable"
-                : model.otherCopies.contains(item)
-                  ? "Other copy running" : active ? "Running" : "Ready"
-            ).font(.callout)
-              .foregroundStyle(.secondary)
-          }
-        }
-        Spacer()
-        Button(model.starting.contains(item) ? "Opening…" : active ? "Show" : "Open") {
-          model.open(item)
-        }
-        .controlSize(.regular).disabled(!ready || model.starting.contains(item))
-        .accessibilityLabel("Open " + item.rawValue)
-      }
-      Text(item.summary).font(.body).fixedSize(horizontal: false, vertical: true)
-      Spacer(minLength: 0)
-      Divider()
-      Label(item.permission, systemImage: "lock.shield").font(.callout).foregroundStyle(.secondary)
-    }.padding(17).frame(maxWidth: .infinity, minHeight: 165, alignment: .leading).modifier(
-      SuiteSurface()
-    )
-    .contextMenu {
-      if let url = model.urls[item] {
-        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+      case .newer: Text("Newer than catalog").font(.callout).foregroundStyle(.secondary)
+      case .unknown: Text("Check version").font(.callout).foregroundStyle(.secondary)
       }
     }
+  }
+
+  var body: some View {
+    HStack(spacing: 13) {
+      Group {
+        if let icon = model.icons[item] {
+          Image(nsImage: icon).resizable().interpolation(.high)
+        } else {
+          Image(systemName: "app.dashed").font(.largeTitle).foregroundStyle(.secondary)
+        }
+      }.frame(width: 51, height: 51).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+          Text(item.rawValue).font(.system(size: 17, weight: .semibold))
+          if active || other {
+            HStack(spacing: 4) {
+              Circle().fill(other ? Color.orange : Color.green).frame(width: 6, height: 6)
+              Text(other ? "Other copy open" : "Running").font(.caption.weight(.medium))
+            }.foregroundStyle(.secondary)
+          }
+        }
+        Text(item.summary).font(.callout).foregroundStyle(.secondary).fixedSize(
+          horizontal: false, vertical: true)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: 4) { version }.frame(width: 148, alignment: .leading)
+      mcp.frame(width: 111)
+      Group {
+        if installed {
+          Button(
+            model.starting.contains(item)
+              ? "Opening…" : other ? "Switch…" : active ? "Show" : "Open"
+          ) {
+            if other { model.migrate = item } else { model.open(item) }
+          }.disabled(model.starting.contains(item)).accessibilityLabel(
+            (other ? "Switch to " : "Open ") + item.rawValue)
+        } else {
+          Link("Get app ↗", destination: VersionCatalog.guide)
+        }
+      }.frame(width: 78)
+    }.padding(.horizontal, 16).padding(.vertical, 10)
+      .help(item.permission)
+      .contextMenu {
+        if let url = model.urls[item] {
+          Button("Copy MCP Server Path") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(
+              url.appendingPathComponent("Contents/MacOS/" + item.rawValue.lowercased() + "-mcp")
+                .path, forType: .string)
+          }
+          Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+      }
   }
 }
 
 struct LauncherView: View {
   @ObservedObject var model: Launcher
   @ObservedObject var agent: SuiteAgent
+  private var header: some View {
+    HStack(spacing: 14) {
+      Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
+        width: 65, height: 65)
+      VStack(alignment: .leading, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+          Text("Bento Launcher").font(.system(size: 30, weight: .bold))
+          Text(model.launcherVersion ?? "").font(.callout).foregroundColor(.white.opacity(0.8))
+        }
+        Text(
+          "\(model.urls.count) of \(BentoItem.allCases.count) utilities installed  ·  \(model.running.union(model.otherCopies).count) running"
+        )
+        .font(.system(size: 13, weight: .medium))
+      }
+      Spacer()
+      VStack(alignment: .trailing, spacing: 7) {
+        Button {
+          model.checkForUpdates()
+        } label: {
+          Label(model.checking ? "Checking…" : "Check for Updates", systemImage: "arrow.clockwise")
+            .font(.system(size: 13, weight: .semibold)).foregroundColor(
+              Color(red: 0.16, green: 0.17, blue: 0.45)
+            )
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.white, in: RoundedRectangle(cornerRadius: 9))
+        }.buttonStyle(.plain).disabled(model.checking).keyboardShortcut("r")
+          .help("Check the public Bento preview catalog on GitHub. No installed app data is sent.")
+        Text(model.checkLabel).font(.caption).foregroundColor(.white.opacity(0.92))
+      }
+    }.foregroundColor(.white).padding(.horizontal, 22).padding(.vertical, 18)
+      .background(
+        LinearGradient(
+          colors: [
+            Color(red: 0.1, green: 0.11, blue: 0.32), Color(red: 0.25, green: 0.22, blue: 0.72),
+            Color(red: 0.07, green: 0.41, blue: 0.68),
+          ], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 17))
+  }
   var body: some View {
     VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 18) {
-        HStack(spacing: 12) {
-          Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
-            width: 62, height: 62)
-          VStack(alignment: .leading, spacing: 3) {
-            Text("Bento").font(.system(size: 30, weight: .bold, design: .rounded))
-            Text("Each utility runs independently.").foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 11) {
+        header
+        HStack {
+          Text("Your apps").font(.title3.bold())
+          if model.updates > 0 {
+            Link(
+              "\(model.updates) update\(model.updates == 1 ? "" : "s") available ↗",
+              destination: VersionCatalog.guide
+            )
+            .font(.callout.weight(.semibold))
+          }
+          if case .update(let target) = model.catalog?.status(
+            "Bento", installed: model.launcherVersion)
+          {
+            Link("Bento Launcher " + target + " ↗", destination: VersionCatalog.guide)
           }
           Spacer()
           Button {
             NSWorkspace.shared.open(model.directory)
           } label: {
             Label("Show Folder", systemImage: "folder")
+          }.buttonStyle(.link)
+        }.padding(.horizontal, 4)
+        VStack(spacing: 0) {
+          ForEach(BentoItem.allCases) { item in
+            if item != BentoItem.allCases.first { Divider().padding(.leading, 80) }
+            LauncherRow(model: model, item: item)
           }
-          Button {
-            model.refresh()
-          } label: {
-            Image(systemName: "arrow.clockwise")
-          }
-          .accessibilityLabel("Refresh utilities").keyboardShortcut("r")
-        }
-        Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-          GridRow {
-            LauncherCard(model: model, item: .app)
-            LauncherCard(model: model, item: .window)
-          }
-          GridRow {
-            LauncherCard(model: model, item: .clip)
-            LauncherCard(model: model, item: .bar)
-          }
-        }
+        }.modifier(SuiteSurface())
         Text(
-          "Manage permissions and agent access inside each utility. Quitting Bento leaves your tools running."
+          "MCP gives agents access to one app until it quits. Right-click an app to copy its server path."
         )
-        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      }.padding(22)
+        .font(.callout).foregroundStyle(.secondary).padding(.leading, 4)
+      }.frame(maxHeight: .infinity, alignment: .top).padding(20)
       Divider()
-      SuiteAgentFooter(agent: agent) {
-        Label("No special access", systemImage: "lock.shield")
-        Divider().frame(height: 13)
-        Text("\(model.running.count) of 4 running").foregroundStyle(.secondary)
+      HStack(spacing: 10) {
+        Label("Bento Launcher", systemImage: "square.grid.2x2.fill").fontWeight(.medium)
+        Spacer()
+        Button("MCP Setup…") { agent.setup = true }.buttonStyle(.link)
+        Divider().frame(height: 14)
+        Toggle(
+          agent.enabled ? "Launcher MCP On" : "Launcher MCP Off",
+          isOn: Binding(
+            get: { agent.enabled }, set: { if $0 { agent.setup = true } else { agent.stop() } }
+          )
+        ).toggleStyle(.switch).controlSize(.small).fontWeight(.semibold)
+      }.font(.callout).padding(.horizontal, 22).frame(height: 40).background(.bar)
+    }.frame(minWidth: 860, minHeight: 635)
+      .alert(
+        "Switch to the installed \(model.migrate?.rawValue ?? "app")?",
+        isPresented: Binding(
+          get: { model.migrate != nil }, set: { if !$0 { model.migrate = nil } }),
+        presenting: model.migrate
+      ) { item in
+        Button("Cancel", role: .cancel) {}
+        Button("Quit and Reopen") { model.switchCopy(item) }
+      } message: { item in
+        Text(
+          "The old copy will quit and its MCP session will end. The new copy starts with MCP off. "
+            + item.switchNote)
       }
-    }
-    .frame(minWidth: 760, minHeight: 556)
-    .background(Color(nsColor: .windowBackgroundColor))
-    .onAppear { [model, agent] in
-      agent.handler = { [weak model, weak agent] name, args in
-        guard let model, let agent, !agent.setup else { return ["error": "Launcher busy."] }
-        return model.handle(name, args)
+      .sheet(isPresented: $agent.setup) { AgentSetup(agent: agent) }
+      .onReceive(
+        DistributedNotificationCenter.default().publisher(for: LauncherAccess.changed)
+          .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
+      ) { _ in model.updateRunning() }
+      .alert(
+        "Enable MCP for \(model.consent?.rawValue ?? "this app")?",
+        isPresented: Binding(
+          get: { model.consent != nil }, set: { if !$0 { model.consent = nil } }),
+        presenting: model.consent
+      ) { item in
+        Button("Cancel", role: .cancel) {}
+        Button("Enable for This Session") { model.change(item, to: true) }
+      } message: { item in
+        Text(
+          (model.running.contains(item) ? "" : "\(item.rawValue) will open. ") + item.tools
+            + "\n\nAny process running as your Mac user can call these tools until you turn MCP off or quit this app. Your client may send results to its provider."
+        )
       }
-    }
-    .onChange(of: agent.enabled) { _, enabled in if !enabled { model.pending = nil } }
-    .onReceive(
-      NSWorkspace.shared.notificationCenter.publisher(
-        for: NSWorkspace.didLaunchApplicationNotification)
-    ) { _ in model.updateRunning() }
-    .onReceive(
-      NSWorkspace.shared.notificationCenter.publisher(
-        for: NSWorkspace.didTerminateApplicationNotification)
-    ) { _ in model.updateRunning() }
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
-    { _ in model.refresh() }
-    .alert(
-      "Open \(model.pending?.rawValue ?? "utility") for a local agent?",
-      isPresented: Binding(get: { model.pending != nil }, set: { if !$0 { model.pending = nil } }),
-      presenting: model.pending
-    ) { item in
-      Button("Cancel", role: .cancel) { model.pending = nil }
-      Button("Open") { if agent.enabled { model.open(item) } }
-    } message: { _ in
-      Text("The utility will keep its own permissions and MCP settings.")
-    }
-    .alert(
-      "Couldn’t open utility",
-      isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
-    ) {
-      Button("OK") { model.error = nil }
-    } message: {
-      Text(model.error ?? "")
-    }
+      .background(Color(nsColor: .windowBackgroundColor))
+      .onAppear { [model, agent] in
+        agent.handler = { [weak model, weak agent] name, args in
+          guard let model, let agent, !agent.setup else { return ["error": "Launcher busy."] }
+          return model.handle(name, args)
+        }
+      }
+      .onChange(of: agent.enabled) { _, enabled in if !enabled { model.pending = nil } }
+      .onReceive(
+        NSWorkspace.shared.notificationCenter.publisher(
+          for: NSWorkspace.didLaunchApplicationNotification)
+      ) { _ in model.updateRunning() }
+      .onReceive(
+        NSWorkspace.shared.notificationCenter.publisher(
+          for: NSWorkspace.didTerminateApplicationNotification)
+      ) { _ in model.updateRunning() }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+      ) { _ in model.refresh() }
+      .alert(
+        "Open \(model.pending?.rawValue ?? "utility") for a local agent?",
+        isPresented: Binding(
+          get: { model.pending != nil }, set: { if !$0 { model.pending = nil } }),
+        presenting: model.pending
+      ) { item in
+        Button("Cancel", role: .cancel) { model.pending = nil }
+        Button("Open") { if agent.enabled { model.open(item) } }
+      } message: { _ in
+        Text("The utility will keep its own permissions and MCP settings.")
+      }
+      .alert(
+        "Bento Launcher",
+        isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
+      ) {
+        Button("OK") { model.error = nil }
+      } message: {
+        Text(model.error ?? "")
+      }
   }
 }
 
@@ -254,8 +574,8 @@ struct LauncherView: View {
     @StateObject var model = Launcher()
     @StateObject var agent = SuiteAgent()
     var body: some Scene {
-      Window("Bento", id: "home") { LauncherView(model: model, agent: agent) }
-        .defaultSize(width: 840, height: 570).windowResizability(.contentMinSize)
+      Window("Bento Launcher", id: "home") { LauncherView(model: model, agent: agent) }
+        .defaultSize(width: 940, height: 660).windowResizability(.contentMinSize)
     }
   }
 #endif

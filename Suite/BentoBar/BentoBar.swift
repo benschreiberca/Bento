@@ -16,7 +16,7 @@ import SwiftUI
         CommandMenu("Menu Bar") {
           Button(model.state.collapsed ? "Show Hidden Icons" : "Hide Icons Left of Divider") {
             model.perform("settings", ["collapsed": !model.state.collapsed])
-          }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!model.state.enabled)
+          }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!model.state.hasDivider)
         }
       }
     }
@@ -30,16 +30,18 @@ import SwiftUI
 private enum BarSheet: Identifiable {
   case name(BarGroup?)
   case apps(BarGroup)
+  case originals(BarGroup)
   var id: String {
     switch self {
     case .name(let group): return "rename-" + (group?.id ?? "new")
+    case .originals(let group): return "icons-" + group.id
     case .apps(let group): return "apps-" + group.id
     }
   }
 }
 
 private final class BarEditor: ObservableObject {
-  @Published var selection: String?
+  @Published var options = false
   @Published var sheet: BarSheet?
   @Published var name = ""
   @Published var search = ""
@@ -54,7 +56,7 @@ struct BarView: View {
   @StateObject private var edit = BarEditor()
   private var state: BarState { model.state }
   private var current: BarGroup? {
-    state.groups.first { $0.id == edit.selection } ?? state.groups.first
+    state.groups.first { $0.id == model.selection } ?? state.groups.first
   }
 
   var body: some View {
@@ -68,10 +70,10 @@ struct BarView: View {
             editor(group)
           } else {
             ContentUnavailableView {
-              Label("Create a shortcut group", systemImage: "folder.badge.plus")
+              Label("Create your first dropdown", systemImage: "folder.badge.plus")
             } description: {
               Text(
-                "Group apps you use together, then open them from the menu bar. Their original menu icons stay independent."
+                "Name a group, add apps and click its menu above. Use Hide Originals to remove duplicates from the Mac menu bar."
               )
               .frame(maxWidth: 375)
             } actions: {
@@ -87,12 +89,16 @@ struct BarView: View {
       Divider()
       SuiteAgentFooter(agent: agent) {
         Circle().fill(state.enabled ? Color.green : Color.secondary).frame(width: 7, height: 7)
-        Text(state.enabled ? (state.collapsed ? "Icons hidden" : "Icons shown") : "BentoBar off")
+        Text(state.enabled ? "BentoBar on" : "BentoBar off")
         Button(state.enabled ? "Disable BentoBar" : "Enable BentoBar") {
           model.perform("settings", ["enabled": !state.enabled])
         }
         Divider().frame(height: 13)
-        Text("\(state.visibleGroups.count) of \(state.groups.count) groups shown").foregroundStyle(
+        Text(
+          state.hasDivider
+            ? (state.collapsed ? "Divider collapsed" : "Divider open") : "Divider off"
+        ).foregroundStyle(.secondary)
+        Text(AXIsProcessTrusted() ? "Accessibility on" : "Accessibility off").foregroundStyle(
           .secondary)
       }
     }
@@ -111,6 +117,12 @@ struct BarView: View {
       switch sheet {
       case .name(let group): nameDialog(group)
       case .apps(let group): appPicker(group)
+      case .originals(let group):
+        IconReview(
+          group: group,
+          apps: group.visibleMembers.compactMap { model.app($0.id) }.filter {
+            !$0.helper && $0.id != Bundle.main.bundleIdentifier
+          })
       }
     }
     .alert(
@@ -137,27 +149,20 @@ struct BarView: View {
 
   private var sidebar: some View {
     VStack(alignment: .leading, spacing: 0) {
+      BentoHomeButton().padding(.horizontal, SuiteStyle.inset).padding(.top, 16)
       HStack(spacing: 10) {
         SuiteSymbol(icon: "menubar.rectangle", tint: .indigo)
         Text("BentoBar").font(.title2.bold())
         Spacer()
       }.padding(SuiteStyle.inset)
-      HStack {
-        Text("Shortcut Groups").font(.headline).foregroundStyle(.secondary)
-        Spacer()
-        Button {
-          nameSheet(nil)
-        } label: {
-          Image(systemName: "plus")
-        }
-        .buttonStyle(.borderless).help("New Group").accessibilityLabel("New Group")
-      }.padding(.horizontal, SuiteStyle.inset)
+      Text("Groups").font(.headline).foregroundStyle(.secondary).padding(
+        .horizontal, SuiteStyle.inset)
       ScrollView {
         VStack(spacing: 3) {
           ForEach(state.groups) { group in
             let selected = group.id == current?.id
             Button {
-              edit.selection = group.id
+              model.selection = group.id
             } label: {
               HStack(spacing: 9) {
                 Image(systemName: group.symbol).frame(width: 20)
@@ -197,50 +202,118 @@ struct BarView: View {
   private var controls: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("Menu Bar").font(.title2.bold())
+        Text("Your menu bar").font(.title2.bold())
         Spacer()
-        if state.enabled {
-          Button(state.collapsed ? "Show Hidden Icons" : "Hide Icons") {
-            model.perform("settings", ["collapsed": !state.collapsed])
-          }.buttonStyle(.borderedProminent)
-        } else {
-          Button("Enable BentoBar") { model.perform("settings", ["enabled": true]) }.buttonStyle(
-            .borderedProminent)
+        Picker(
+          "Menu style",
+          selection: Binding(
+            get: { state.style },
+            set: {
+              model.perform("settings", ["style": $0.rawValue])
+            })
+        ) {
+          Text("One menu").tag(BarState.Style.compact)
+          Text("Icons").tag(BarState.Style.icons)
+          Text("Names").tag(BarState.Style.names)
+          Text("Both").tag(BarState.Style.both)
+        }.labelsHidden().pickerStyle(.segmented).fixedSize()
+        Button {
+          edit.options.toggle()
+        } label: {
+          Image(systemName: "slider.horizontal.3")
+        }
+        .help("Divider settings").accessibilityLabel("Divider settings")
+        .popover(isPresented: $edit.options) { dividerOptions }
+      }
+      VStack(alignment: .leading, spacing: 11) {
+        HStack(spacing: 10) {
+          Image(systemName: "apple.logo")
+          Text("BentoBar").fontWeight(.semibold)
+          Spacer(minLength: 12)
+          GeometryReader { space in
+            ScrollView(.horizontal, showsIndicators: false) {
+              HStack(spacing: 5) {
+                if state.hasDivider && !state.collapsed { Text("│").opacity(0.8) }
+                ForEach(state.separateMenus) { group in
+                  Button {
+                    model.selection = group.id
+                    menus?.preview(group)
+                  } label: {
+                    HStack(spacing: 5) {
+                      if state.style != .names { Image(systemName: group.symbol) }
+                      if state.style != .icons { Text(group.name) }
+                    }.font(.system(size: 14, weight: .semibold)).padding(.horizontal, 9).frame(
+                      height: 26
+                    )
+                    .background(
+                      .white.opacity(current?.id == group.id ? 0.27 : 0.09),
+                      in: RoundedRectangle(cornerRadius: 6))
+                  }.help(group.name).accessibilityLabel("Open \(group.name) dropdown")
+                }
+              }.frame(minWidth: space.size.width, alignment: .trailing)
+            }.defaultScrollAnchor(.trailing)
+          }.frame(height: 30)
+          Button {
+            menus?.preview(nil)
+          } label: {
+            Image(systemName: state.collapsed ? "chevron.left.circle.fill" : "menubar.rectangle")
+              .font(.system(size: 16, weight: .semibold)).padding(.horizontal, 5).frame(height: 26)
+          }.help("BentoBar menu").accessibilityLabel("BentoBar menu")
+          Divider().frame(height: 16).overlay(.white.opacity(0.4))
+          TimelineView(.everyMinute) { context in
+            Text(context.date, style: .time).monospacedDigit().fixedSize()
+          }
+        }.buttonStyle(.plain).padding(.horizontal, 14).frame(height: 44)
+          .background(.black.opacity(0.23), in: RoundedRectangle(cornerRadius: 9))
+        HStack {
+          if !state.enabled {
+            Text("Your group menus are off.")
+            Button("Enable BentoBar") { model.perform("settings", ["enabled": true]) }.buttonStyle(
+              .plain
+            ).bold()
+          } else {
+            Text(
+              state.style == .compact
+                ? "Click the BentoBar icon to browse all your groups."
+                : "Click a group above to try its dropdown. Select a group on the left to edit it.")
+          }
+        }.font(.callout.weight(.medium)).padding(.horizontal, 3)
+      }.padding(14).foregroundStyle(.white)
+        .background(
+          LinearGradient(
+            colors: [
+              Color(red: 0.15, green: 0.15, blue: 0.42), .indigo,
+              Color(red: 0.02, green: 0.43, blue: 0.59),
+            ], startPoint: .leading, endPoint: .trailing),
+          in: RoundedRectangle(cornerRadius: 15))
+    }
+  }
+
+  private var dividerOptions: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Toggle(
+        "Use a movable divider",
+        isOn: Binding(
+          get: { state.hasDivider },
+          set: {
+            model.perform("settings", ["divider": $0])
+          })
+      ).toggleStyle(.switch).disabled(!state.enabled)
+      Text(
+        "Hold ⌘ and drag the divider to the left of your group menus. Collapsing it moves everything on its left out of view, regardless of group membership."
+      ).fixedSize(horizontal: false, vertical: true)
+      if state.hasDivider {
+        Button(state.collapsed ? "Expand Divider" : "Collapse Divider") {
+          model.perform("settings", ["collapsed": !state.collapsed])
+        }
+        Stepper(
+          value: Binding(get: { state.delay }, set: { model.perform("settings", ["delay": $0]) }),
+          in: 0...120
+        ) {
+          Text(state.delay == 0 ? "Collapse manually" : "Collapse after \(state.delay)s")
         }
       }
-      VStack(alignment: .leading, spacing: 10) {
-        Label(
-          "Hold ⌘ and drag the │ divider to the left of the BentoBar control. Icons on the divider’s left hide together.",
-          systemImage: "cursorarrow.motionlines"
-        )
-        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        HStack {
-          Text("Hide again").fontWeight(.medium)
-          Spacer()
-          Stepper(
-            value: Binding(get: { state.delay }, set: { model.perform("settings", ["delay": $0]) }),
-            in: 0...120
-          ) {
-            Text(state.delay == 0 ? "Manually" : "After \(state.delay) sec").monospacedDigit()
-          }.fixedSize()
-        }
-        Divider()
-        HStack {
-          Text("Shortcut style").fontWeight(.medium)
-          Spacer()
-          Picker(
-            "Shortcut style",
-            selection: Binding(
-              get: { state.style }, set: { model.perform("settings", ["style": $0.rawValue]) })
-          ) {
-            Text("One menu").tag(BarState.Style.compact)
-            Text("Names").tag(BarState.Style.names)
-            Text("Icons").tag(BarState.Style.icons)
-            Text("Both").tag(BarState.Style.both)
-          }.labelsHidden().pickerStyle(.segmented).fixedSize()
-        }
-      }.padding(14).modifier(SuiteSurface())
-    }
+    }.padding(18).frame(width: 310)
   }
 
   private func editor(_ group: BarGroup) -> some View {
@@ -265,7 +338,7 @@ struct BarView: View {
         .buttonStyle(.borderless).help("Rename group").accessibilityLabel("Rename group")
         Spacer()
         Toggle(
-          "Visible",
+          "In menu",
           isOn: Binding(
             get: { group.visible },
             set: {
@@ -277,11 +350,18 @@ struct BarView: View {
           edit.sheet = .apps(group)
         }
       }
-      Text("Shortcuts open apps. Each app keeps its own original menu icon and controls.")
-        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      HStack {
+        let count = group.visibleMembers.filter { model.running.contains($0.id) }.count
+        Text("\(count) of \(group.visibleMembers.count) running").foregroundStyle(.secondary)
+        Spacer()
+        Button("Hide Originals…", systemImage: "menubar.arrow.up.rectangle") {
+          edit.sheet = .originals(group)
+        }.disabled(!state.enabled || !group.visible || group.visibleMembers.isEmpty)
+          .help("Hide or restore the original macOS icons for this group")
+      }.font(.callout)
       if group.members.isEmpty {
         ContentUnavailableView(
-          "No shortcuts yet", systemImage: "square.grid.2x2",
+          "No apps yet", systemImage: "square.grid.2x2",
           description: Text("Choose Add Apps to fill this group.")
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity).modifier(SuiteSurface())
@@ -303,8 +383,17 @@ struct BarView: View {
     let ids = ["groupID": group.id, "bundleID": member.id]
     return HStack(spacing: 12) {
       if let app { appIcon(app) } else { Image(systemName: "questionmark.app").frame(width: 26) }
-      Text(app?.name ?? member.id + " (unavailable)").lineLimit(1)
+      Text(app?.name ?? member.id + " (unavailable)").lineLimit(1).opacity(member.visible ? 1 : 0.5)
+      if model.running.contains(member.id) {
+        Circle().fill(.green).frame(width: 7, height: 7).accessibilityLabel("Running")
+      }
       Spacer()
+      if let app {
+        Button(app.helper ? "Finder" : model.running.contains(app.id) ? "Show" : "Open") {
+          if app.helper { model.reveal(app.id) } else { model.open(app.id) }
+        }.buttonStyle(.link).frame(width: 48)
+      }
+      Divider().frame(height: 14)
       arrows(index, group.members.count) { position in
         model.perform(
           "edit_app", ["groupID": group.id, "bundleID": member.id, "position": position])
@@ -315,15 +404,15 @@ struct BarView: View {
       } label: {
         Image(systemName: member.visible ? "eye" : "eye.slash").frame(width: 20)
       }
-      .help(member.visible ? "Hide shortcut" : "Show shortcut")
-      .accessibilityLabel(member.visible ? "Hide shortcut" : "Show shortcut")
+      .help(member.visible ? "Remove from dropdown" : "Show in dropdown")
+      .accessibilityLabel(member.visible ? "Remove from dropdown" : "Show in dropdown")
       Button {
         model.perform("remove_app", ids)
       } label: {
         Image(systemName: "minus.circle")
       }
       .help("Remove shortcut").accessibilityLabel("Remove shortcut")
-    }.padding(12).buttonStyle(.borderless)
+    }.padding(.horizontal, 14).padding(.vertical, 8).buttonStyle(.borderless)
   }
 
   private func arrows(_ index: Int, _ count: Int, move: @escaping (Int) -> Void) -> some View {
@@ -350,7 +439,7 @@ struct BarView: View {
 
   private func nameDialog(_ group: BarGroup?) -> some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text(group == nil ? "New Shortcut Group" : "Rename Group").font(.title2.bold())
+      Text(group == nil ? "New Group" : "Rename Group").font(.title2.bold())
       TextField("Group name", text: $edit.name).textFieldStyle(.roundedBorder)
       if let notice = model.notice { Text(notice).foregroundStyle(.red) }
       HStack {
@@ -361,7 +450,7 @@ struct BarView: View {
             model.perform("edit_group", ["groupID": group.id, "name": edit.name])
           } else {
             let answer = model.perform("create_group", ["name": edit.name])
-            if let id = answer["groupID"] as? String { edit.selection = id }
+            if let id = answer["groupID"] as? String { model.selection = id }
           }
           if model.notice == nil { edit.sheet = nil }
         }.keyboardShortcut(.defaultAction)

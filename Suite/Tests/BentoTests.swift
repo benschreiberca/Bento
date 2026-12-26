@@ -5,7 +5,24 @@ import Foundation
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: root) }
-    precondition(Set(BentoItem.allCases.map(\.identifier)).count == 4)
+    guard Set(BentoItem.allCases.map(\.identifier)).count == 5 else {
+      print("FAIL home does not include all five utilities")
+      exit(1)
+    }
+    let versions = try VersionCatalog.decode(
+      Data(contentsOf: URL(fileURLWithPath: "BentoVersions.json")))
+    precondition(versions.status("BentoSnap", installed: "2.0.0") == .update("2.1.0"))
+    precondition(versions.status("BentoPower", installed: "0.5.0") == .current)
+    precondition(versions.status("BentoPower", installed: "0.10.0") == .newer)
+    precondition(versions.status("BentoPower", installed: nil) == .unknown)
+    precondition(versions.status("BentoPower", installed: "0.x") == .unknown)
+    precondition(versions.status("Bento", installed: "2.1") == .current)
+    precondition((try? VersionCatalog.decode(Data("{}".utf8))) == nil)
+    var bad = versions.apps
+    bad["BentoPower"] = "https://invalid.example/"
+    let invalid = try JSONEncoder().encode(bad)
+    precondition((try? VersionCatalog.decode(invalid)) == nil)
+    precondition(BentoItem.power.installed(in: root, extra: []) == nil)
     let item = BentoItem.bar
     precondition(item.sibling(in: root) == nil)
     let dest = root.appendingPathComponent("BentoBar.app")
@@ -31,16 +48,35 @@ import Foundation
       exit(1)
     }
     let parent = URL(fileURLWithPath: ".build/Bento Suite", isDirectory: true)
-    for installed in BentoItem.allCases {
+    precondition(BentoBundle.home(in: [root]) == nil)
+    guard BentoBundle.home(in: [root, parent])?.lastPathComponent == "Bento Launcher.app" else {
+      print("FAIL expected Bento Launcher.app")
+      exit(1)
+    }
+    for name in BentoItem.allCases.map(\.rawValue) {
+      let utility = parent.appendingPathComponent(name + ".app")
+      precondition(
+        BentoBundle.home(in: BentoBundle.homeFolders(from: utility))?.lastPathComponent
+          == "Bento Launcher.app")
+    }
+    precondition(BentoItem.power.installed(in: root, extra: [parent]) == nil)
+    for installed in BentoItem.allCases where installed != .power {
       guard let path = installed.sibling(in: parent), installed.isIntact(at: path) else {
         print("FAIL — could not verify", installed.rawValue)
         exit(1)
       }
     }
+    let power = URL(fileURLWithPath: ".build/power", isDirectory: true)
+    if fm.fileExists(atPath: power.appendingPathComponent("BentoPower.app").path) {
+      precondition(
+        BentoItem.power.installed(in: root, extra: [power])?.lastPathComponent == "BentoPower.app")
+    }
     let outside = root.appendingPathComponent("Outside.app")
     try fm.moveItem(at: dest, to: outside)
     try fm.createSymbolicLink(at: dest, withDestinationURL: outside)
     precondition(item.sibling(in: root) == nil)
-    print("PASS — four identifiers, missing, mismatched and linked bundles, valid sibling")
+    print(
+      "PASS — launcher discovery, five utilities, missing, mismatched and linked bundles, version checks"
+    )
   }
 }

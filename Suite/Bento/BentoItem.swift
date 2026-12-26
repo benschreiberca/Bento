@@ -6,6 +6,7 @@ enum BentoItem: String, CaseIterable, Identifiable {
   case window = "BentoSnap"
   case clip = "BentoClip"
   case bar = "BentoBar"
+  case power = "BentoPower"
   var id: String { rawValue }
   var identifier: String {
     // Keep original macOS identities so the name change retains each app's preferences.
@@ -14,6 +15,7 @@ enum BentoItem: String, CaseIterable, Identifiable {
     case .window: return "local.trail.WindowTrail"
     case .clip: return "local.trail.ClipTrail"
     case .bar: return "local.trail.BarTrail"
+    case .power: return "local.bento.BentoPower"
     }
   }
   var summary: String {
@@ -21,7 +23,32 @@ enum BentoItem: String, CaseIterable, Identifiable {
     case .app: return "See last use and review files before removal."
     case .window: return "Snap, center and restore windows."
     case .clip: return "Find and pin recently copied text."
-    case .bar: return "Group shortcuts and collapse menu bar icons."
+    case .bar: return "Group shortcuts and hide menu bar icons."
+    case .power: return "Monitor battery health and keep tasks awake."
+    }
+  }
+  var switchNote: String {
+    switch self {
+    case .clip: return "Save any clipboard items you need first. In-memory history will be lost."
+    case .app: return "Finish pending work or undo a removal before switching."
+    case .power: return "Any Keep Awake session will stop."
+    case .window: return "Window shortcuts will pause during the switch."
+    case .bar: return "Saved groups will carry over."
+    }
+  }
+  var tools: String {
+    switch self {
+    case .app:
+      return
+        "Agents can list apps, read usage and scan results, adjust selections and request actions for local review."
+    case .clip:
+      return
+        "Agents can see settings, pause recording and change retention. Clipboard contents stay private."
+    case .bar: return "Agents can list apps, edit groups, change menus and operate the divider."
+    case .window:
+      return "Agents can change keyboard shortcuts and move or restore the focused window."
+    case .power:
+      return "Agents can read battery, temperature status, sleep status and usage profiles."
     }
   }
   var permission: String {
@@ -30,38 +57,15 @@ enum BentoItem: String, CaseIterable, Identifiable {
     case .window: return "Uses Accessibility"
     case .clip: return "Clipboard recording opt-in"
     case .bar: return "Uses the menu bar"
+    case .power: return "Battery read-only · Keep Awake optional"
     }
   }
-  // Validate the code seal for local builds. Ad hoc signing provides integrity, not publisher identity.
-  func isIntact(at url: URL) -> Bool {
-    var code: SecStaticCode?
-    guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else {
-      return false
-    }
-    return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckNestedCode), nil)
-      == errSecSuccess
-  }
-  func sibling(in directory: URL) -> URL? {
-    let app = directory.appendingPathComponent(rawValue + ".app", isDirectory: true)
-    let info = app.appendingPathComponent("Contents/Info.plist")
-    let file = app.appendingPathComponent("Contents/MacOS/" + rawValue)
-    let parent = directory.resolvingSymlinksInPath().path
-    guard
-      [app, info, file].allSatisfy({ url in
-        url.resolvingSymlinksInPath().path == parent
-          + String(url.path.dropFirst(directory.path.count))
-      }),
-      [info, file].allSatisfy({
-        (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
-      }),
-      let data = try? Data(contentsOf: info),
-      let dict = try? PropertyListSerialization.propertyList(from: data, format: nil)
-        as? [String: Any],
-      dict["CFBundleIdentifier"] as? String == identifier,
-      dict["CFBundlePackageType"] as? String == "APPL",
-      dict["CFBundleExecutable"] as? String == rawValue,
-      FileManager.default.isExecutableFile(atPath: file.path)
-    else { return nil }
-    return app
+  private var bundle: BentoBundle { BentoBundle(rawValue: rawValue, identifier: identifier) }
+  func isIntact(at url: URL) -> Bool { bundle.isIntact(at: url) }
+  func sibling(in directory: URL) -> URL? { bundle.sibling(in: directory) }
+  func installed(in directory: URL, extra: [URL] = BentoBundle.appDirectories) -> URL? {
+    if let local = sibling(in: directory) { return local }
+    guard self == .power else { return nil }
+    return extra.lazy.compactMap { sibling(in: $0) }.first
   }
 }

@@ -25,7 +25,7 @@ bridge=app/"MacOS"/"bentopower-mcp"
 req=[("initialize",{"protocolVersion":"2025-11-25"}),("tools/list",{}),("tools/call",{"name":"bentopower_set","arguments":{}})]
 msg="".join(json.dumps({"jsonrpc":"2.0","id":i,"method":method,"params":args})+"\n" for i,(method,args) in enumerate(req))
 results=[json.loads(line) for line in subprocess.check_output([str(bridge)],input=msg,text=True,timeout=10).splitlines()]
-assert results[0]["result"]["serverInfo"]=={"name":"BentoPower","version":"0.4.1"}
+assert results[0]["result"]["serverInfo"]=={"name":"BentoPower","version":"0.5.0"}
 tools=results[1]["result"]["tools"]
 assert {t["name"] for t in tools}=={"bentopower_status","bentopower_profiles"}
 assert all(t["annotations"]["readOnlyHint"] for t in tools)

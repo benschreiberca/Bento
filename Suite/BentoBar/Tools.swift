@@ -11,8 +11,11 @@ let utilityTools: [UtilityTool] = [
     ["search": "string"], read: true),
   UtilityTool(
     "bentobar_settings",
-    "Set enabled, collapsed (hide icons left of the divider), delay (0 for manual, 1–120 seconds to hide again), or style (compact, names, icons, both).",
-    ["enabled": "boolean", "collapsed": "boolean", "delay": "integer", "style": "string"]),
+    "Set enabled, divider (optional spacer), collapsed (only icons left of divider), delay (0 for manual, 1–120 seconds to hide again), or style (compact, names, icons, both).",
+    [
+      "enabled": "boolean", "divider": "boolean", "collapsed": "boolean", "delay": "integer",
+      "style": "string",
+    ]),
   UtilityTool(
     "bentobar_create_group",
     "Create an empty shortcut group with a unique name up to 24 characters. Returns groupID.",

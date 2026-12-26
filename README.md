@@ -1,6 +1,8 @@
 # Bento for macOS
 
-One launcher and four independent Mac utilities. Open the tools you need, then quit the launcher. Each app keeps its own settings, permission status and optional agent connection.
+**[Bento Launcher preview](docs/BentoHome.md)** brings five independent utilities together. Check versions, open an app or control its MCP session from one window. Return from any utility using **Back to Bento Launcher**.
+
+This branch includes the [interactive BentoBar preview and group menus](docs/BentoBar.md) and optional [BentoPower](docs/BentoPower.md). The Homebrew release below is still 2.0.0. Its screenshot shows the previous launcher.
 
 [Current state](docs/Current-State.md) · [Installation](docs/Installation.md) · [Agent setup](docs/SuiteAgents.md) · [Design](docs/Design.md) · [Vision](docs/Vision.md)
 
@@ -38,7 +40,7 @@ See [installation and updates](docs/Installation.md) for Finder access, local ma
 
 You choose when to grant system access. Each app has its own local MCP server, off at launch. The [30 available tools](docs/SuiteAgents.md) include nine for BentoBar. While a session is on, other processes running as your Mac user can call that app's tools. Your client may send results to its provider. BentoClip never exposes clipboard contents to agents.
 
-## Build and test
+## Build and test the preview
 
 The apps use Swift, SwiftUI and AppKit. The tests also use Python 3. Run from the repository root on a Mac.
 
@@ -47,9 +49,10 @@ The apps use Swift, SwiftUI and AppKit. The tests also use Python 3. Run from th
 ./test.sh
 ./test-agent.sh
 ./test-suite.sh
-open ".build/Bento Suite/Bento.app"
+./test-launcher-access.sh
+open ".build/Bento Suite/Bento Launcher.app"
 ```
 
-Keep the five apps together. The launcher checks each app's identity and signature before opening it. Local ad hoc signatures check integrity without certifying a publisher. A rebuild may require macOS permission prompts again.
+Keep the five core apps together. [Build and add BentoPower](docs/BentoHome.md) for all six. The launcher checks each app's identity and signature before opening it. Local ad hoc signatures check integrity without certifying a publisher. A rebuild may require macOS permission prompts again.
 
 [Performance notes](docs/Performance.md) · [MIT license](LICENSE)

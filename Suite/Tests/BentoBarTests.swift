@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 @main struct BentoBarTests {
   @MainActor static func main() async throws {
@@ -19,7 +19,7 @@ import Foundation
       try Data().write(to: binary)
       try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
     }
-    try sibling("Bento", id: "local.trail.Trail")
+    try sibling("Bento Launcher", id: "local.trail.Trail")
     try sibling("BentoClean", id: "wrong.identifier")
     try sibling("Other", id: "local.trail.ClipTrail")
     try fm.createSymbolicLink(
@@ -45,6 +45,10 @@ import Foundation
       if reject { precondition(before == model.state, "Invalid edits must be atomic") }
       return answer
     }
+    precondition(!model.state.hasDivider)
+    precondition(OriginalIcons.uniqueIndex(for: "Amber", labels: ["Amber Beta", "Amber"]) == 1)
+    precondition(OriginalIcons.uniqueIndex(for: "Amber", labels: ["Amber", "Amber"]) == nil)
+    precondition(OriginalIcons.uniqueIndex(for: "Amber", labels: ["Amber Beta"]) == nil)
     let initial = apply("status")
     precondition(initial["collapsed"] as? Bool == false)
     let apps = apply("apps", ["search": "AMb"])["apps"] as! [Object]
@@ -84,12 +88,31 @@ import Foundation
     precondition(model.state.separateMenus.map(\.name) == ["Audio", "Focus"])
     apply("settings", ["delay": 1, "collapsed": false])
     try await Task.sleep(for: .milliseconds(1150))
-    precondition(model.state.collapsed)
+    precondition(model.state.collapsed && model.state.hasDivider)
     apply("settings", ["collapsed": true, "delay": 8])
     precondition(model.state.collapsed && model.state.delay == 8)
+    let menus = BarMenus(model: model)
+    let focus = model.state.groups[1]
+    let menu = menus.shortcuts(focus)
+    precondition(menu.item(withTitle: "Open Amber")?.representedObject as? String == "test.A")
+    precondition(menu.item(withTitle: "Open Blue") == nil)
+    precondition(menu.item(withTitle: "More Actions")?.submenu?.numberOfItems == 1)
+    let edit = menu.item(withTitle: "Edit Group…")!
+    _ = NSApplication.shared
+    precondition(NSApp.sendAction(edit.action!, to: edit.target, from: edit))
+    precondition(model.selection == focus.id)
+    let launch = menu.item(withTitle: "Open Amber")!
+    precondition(NSApp.sendAction(launch.action!, to: launch.target, from: launch))
+    precondition(model.notice?.contains("cannot open") == true)
+    model.running = ["test.A"]
+    let running = menus.shortcuts(focus)
+    precondition(running.item(withTitle: "Show Amber")?.state == .on)
+    precondition(running.item(withTitle: "More Actions")?.submenu?.numberOfItems == 2)
     let saved = try JSONEncoder().encode(model.state)
     let restored = try JSONDecoder().decode(BarState.self, from: saved)
     precondition(!restored.collapsed && restored.groups == model.state.groups)
+    apply("settings", ["divider": false])
+    precondition(!model.state.hasDivider && !model.state.collapsed && model.state.delay == 0)
     apply("settings", ["enabled": false])
     precondition(!model.state.collapsed && model.state.visibleGroups.isEmpty)
     apply("settings", ["collapsed": true], reject: true)

@@ -7,10 +7,16 @@ import AppKit
   private var slots: [NSStatusItem] = []
   private var showWindow: (() -> Void)?
 
+  init(model: BarModel? = nil) {
+    self.model = model
+    super.init()
+  }
+
   func connect(_ model: BarModel, show: @escaping () -> Void) {
     self.model = model
     showWindow = show
     model.changed = { [weak self] in self?.update() }
+    model.observeApps()
     update()
   }
 
@@ -29,20 +35,20 @@ import AppKit
     let symbol = state.collapsed ? "chevron.left.circle.fill" : "menubar.rectangle"
     control?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "BentoBar")
     control?.button?.toolTip = "BentoBar"
-    if state.enabled {
+    if state.hasDivider {
       add(
         state.collapsed ? "Show Hidden Icons" : "Hide Icons Left of Divider", to: menu,
         action: #selector(toggleIcons))
-    } else {
+    } else if !state.enabled {
       add("Enable BentoBar", to: menu, action: #selector(enable))
     }
-    for group in state.visibleGroups {
+    for group in state.style == .compact ? state.visibleGroups : [] {
       let row = NSMenuItem(title: group.name, action: nil, keyEquivalent: "")
       row.image = NSImage(systemSymbolName: group.symbol, accessibilityDescription: nil)
       row.submenu = shortcuts(group)
       menu.addItem(row)
     }
-    menu.addItem(.separator())
+    if !menu.items.isEmpty { menu.addItem(.separator()) }
     add("Open BentoBar…", to: menu, action: #selector(show))
     add("Quit BentoBar", to: menu, action: #selector(quit))
     control?.menu = menu
@@ -57,10 +63,11 @@ import AppKit
       slot.button?.image =
         (state.style == .icons || state.style == .both)
         ? NSImage(systemSymbolName: group.symbol, accessibilityDescription: group.name) : nil
-      slot.button?.imagePosition = state.style == .both ? .imageLeading : (state.style == .icons ? .imageOnly : .noImage)
+      slot.button?.imagePosition =
+        state.style == .both ? .imageLeading : (state.style == .icons ? .imageOnly : .noImage)
       slot.menu = shortcuts(group)
     }
-    if !state.enabled {
+    if !state.hasDivider {
       if let divider {
         divider.length = 16
         NSStatusBar.system.removeStatusItem(divider)
@@ -87,34 +94,65 @@ import AppKit
     return row
   }
 
-  private func shortcuts(_ group: BarGroup) -> NSMenu {
+  func preview(_ group: BarGroup?) {
+    let menu = group.map { shortcuts($0) } ?? control?.menu?.copy() as? NSMenu
+    menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+  }
+
+  func shortcuts(_ group: BarGroup) -> NSMenu {
     let menu = NSMenu(title: group.name)
-    for member in group.visibleMembers {
+    let members = group.visibleMembers
+    let count = members.filter { model?.running.contains($0.id) == true }.count
+    menu.addItem(
+      withTitle: "\(group.name)  ·  \(count) of \(members.count) running", action: nil,
+      keyEquivalent: "")
+    let options = NSMenu()
+    for member in members {
       guard let app = model?.app(member.id) else {
         menu.addItem(withTitle: member.id + " (unavailable)", action: nil, keyEquivalent: "")
         continue
       }
-      let row = add(app.name, to: menu, action: #selector(openApp(_:)))
+      let active = model?.running.contains(app.id) == true
+      let name =
+        app.helper ? "Reveal \(app.name) in Finder" : (active ? "Show " : "Open ") + app.name
+      let row = add(
+        name, to: menu, action: app.helper ? #selector(reveal(_:)) : #selector(openApp(_:)))
+      if active { row.state = .on }
+      if active && !app.helper {
+        add("Hide \(app.name) windows", to: options, action: #selector(hide(_:)))
+          .representedObject = app.id
+      }
+      add("Reveal \(app.name) in Finder", to: options, action: #selector(reveal(_:)))
+        .representedObject = app.id
       row.representedObject = app.id
       let image = NSWorkspace.shared.icon(forFile: app.url.path)
       image.size = NSSize(width: 16, height: 16)
       row.image = image
     }
-    if menu.items.isEmpty {
+    if members.isEmpty {
       menu.addItem(withTitle: "No visible shortcuts", action: nil, keyEquivalent: "")
     }
     menu.addItem(.separator())
-    add("Manage Groups…", to: menu, action: #selector(show))
+    if !options.items.isEmpty {
+      let more = menu.addItem(withTitle: "More Actions", action: nil, keyEquivalent: "")
+      more.submenu = options
+    }
+    add("Edit Group…", to: menu, action: #selector(editGroup(_:))).representedObject = group.id
     return menu
   }
 
   @objc private func openApp(_ sender: NSMenuItem) {
-    guard let id = sender.representedObject as? String, let app = model?.app(id),
-      Bundle(url: app.url)?.bundleIdentifier == id
-    else { return }
-    NSWorkspace.shared.openApplication(at: app.url, configuration: .init()) { _, error in
-      if let error { DispatchQueue.main.async { NSApp.presentError(error) } }
-    }
+    if let id = sender.representedObject as? String { model?.open(id) }
+  }
+  @objc private func reveal(_ sender: NSMenuItem) {
+    if let id = sender.representedObject as? String { model?.reveal(id) }
+  }
+  @objc private func hide(_ sender: NSMenuItem) {
+    if let id = sender.representedObject as? String { model?.hideWindows(id) }
+  }
+  @objc private func editGroup(_ sender: NSMenuItem) {
+    model?.selection = sender.representedObject as? String
+    showWindow?()
   }
   @objc private func toggleIcons() {
     guard let model else { return }

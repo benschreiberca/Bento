@@ -2,7 +2,7 @@
 
 The launcher and each app have independent local stdio servers. Register the executables for the utilities you actually use. They work with clients that can launch a local MCP process. A hosted client requiring a remote HTTP endpoint needs a separate integration. Bento provides no network relay.
 
-Across the five apps there are 30 tools. Each session starts off. Registration alone grants no access.
+The five core apps offer 30 tools. BentoPower adds two read-only tools. In the [preview launcher](BentoHome.md), use each row’s MCP switch to review access or turn it off. Right-click a row for the current server path. Each session starts off. Registration alone grants no access.
 
 ## BentoBar example
 
@@ -19,11 +19,12 @@ claude mcp add --transport stdio bentobar -- "$(brew --prefix bento-suite)/libex
 
 | App | Binary in its Contents/MacOS folder | Available commands |
 | --- | --- | --- |
-| Bento | `bento-mcp` | `bento_status` lists the utilities and running state. `bento_request_open` requests local confirmation for an app by name. |
+| Bento Launcher | `bento-mcp` | `bento_status` lists the utilities and running state. `bento_request_open` requests local confirmation for an app by name. |
 | [BentoBar](BentoBar.md) | `bentobar-mcp` | Nine commands for installed apps, visibility, divider, timing, styles, groups, ordering and shortcuts |
 | [BentoClip](BentoClip.md) | `bentoclip-mcp` | Three commands for status, pause and settings. No clip contents or recording start. |
 | [BentoSnap](BentoSnap.md) | `bentosnap-mcp` | Five commands for status, shortcuts, layouts, apply and undo. Window actions require window control and macOS Accessibility. |
 | [BentoClean](Agents.md) | `bentoclean-mcp` | Eleven commands for inventory, review, settings and locally confirmed requests |
+| BentoPower | `bentopower-mcp` | Two read-only commands for status and usage profiles. |
 
 ## Trust boundary
 

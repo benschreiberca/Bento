@@ -19,8 +19,8 @@ cat > "$dst/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>local.bento.BentoPower</string>
 <key>CFBundleIconFile</key><string>BentoPower.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
-<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>

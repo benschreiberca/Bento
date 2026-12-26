@@ -24,7 +24,7 @@ enum Channel {
       "Library/Application Support/\(appName)/control.sock"
     ).path
   }
-  static func address(_ op: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
+  static func address(path: String = Channel.path, _ op: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
     var addr = sockaddr_un()
     addr.sun_family = sa_family_t(AF_UNIX)
     let length = MemoryLayout<sockaddr_un>.size
@@ -93,12 +93,12 @@ enum Channel {
     #if SUITE_AGENT
     static let tools = utilityTools.map(\.schema)
     #if BENTOPOWER
-    static let version = "0.4.1"
+    static let version = "0.5.0"
     #else
-    static let version = "2.0.0"
+    static let version = "2.1.0"
     #endif
     #else
-    static let version = "2.0.0"
+    static let version = "2.1.0"
     static func tool(
       _ suffix: String, _ description: String, _ fields: [String: String] = [:],
       required: [String] = [], read: Bool = false
@@ -212,13 +212,15 @@ enum Channel {
     }
   }
 #else
-  // A single local listener, only while enabled. There is no TCP or HTTP endpoint.
+  // MCP and the launcher panel use separate local sockets and separate handlers.
   final class AgentListener {
     private var source: DispatchSourceRead?
     private let queue = DispatchQueue(label: "bentoclean.agent", qos: .userInitiated)
-    func start(_ handler: @escaping (Object) -> Object) -> Bool {
+    private let path: String
+    init(path: String = Channel.path) { self.path = path }
+    func start(authorize: @escaping (Int32) -> Bool = { _ in true }, _ handler: @escaping (Object) -> Object) -> Bool {
       guard source == nil else { return false }
-      let path = Channel.path
+      let path = self.path
       let directory = (path as NSString).deletingLastPathComponent
       try? FileManager.default.createDirectory(
         atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
@@ -232,13 +234,13 @@ enum Channel {
         let existing = socket(AF_UNIX, SOCK_STREAM, 0)
         guard existing >= 0 else { return false }
         let stale =
-          Channel.address { Darwin.connect(existing, $0, $1) } != 0 && errno == ECONNREFUSED
+          Channel.address(path: path) { Darwin.connect(existing, $0, $1) } != 0 && errno == ECONNREFUSED
         close(existing)
         guard stale, unlink(path) == 0 else { return false }
       }
       let fd = socket(AF_UNIX, SOCK_STREAM, 0)
       guard fd >= 0 else { return false }
-      guard Channel.address({ Darwin.bind(fd, $0, $1) }) == 0, chmod(path, 0o600) == 0,
+      guard Channel.address(path: path, { Darwin.bind(fd, $0, $1) }) == 0, chmod(path, 0o600) == 0,
         listen(fd, 6) == 0
       else {
         close(fd)
@@ -251,7 +253,7 @@ enum Channel {
         guard peer >= 0 else { return }
         defer { close(peer) }
         _ = fcntl(peer, F_SETFL, 0)
-        guard Channel.configure(peer), let input = Channel.receive(peer) else { return }
+        guard Channel.configure(peer), authorize(peer), let input = Channel.receive(peer) else { return }
         Channel.send(peer, handler(input))
       }
       reader.setCancelHandler { close(fd) }
@@ -262,7 +264,7 @@ enum Channel {
     func stop() {
       guard let reader = source else { return }
       reader.cancel()
-      unlink(Channel.path)
+      unlink(path)
       source = nil
     }
     deinit { stop() }

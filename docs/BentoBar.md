@@ -2,27 +2,23 @@
 
 BentoBar runs independently. Closing its window leaves the menu control available. Quit BentoBar to remove its menu items and end its MCP session.
 
-## Organize existing menu icons
+## Make a dropdown
 
-1. Open BentoBar. Hold **Command** and drag the **│** divider so the icons you want to hide sit on its left. Keep the BentoBar control on the right of the divider.
-2. Click the divider or choose **Hide Icons**. BentoBar widens its own menu item to push icons on the left out of view. It does not read, move individually, or operate another app’s menu items.
-3. Choose **Show Hidden Icons** in the BentoBar menu or window. With BentoBar active, **Shift-Command-H** also toggles the divider.
-4. Set **Hide again** to a delay from 1 to 120 seconds for automatic hiding after a reveal. Set it to **Manually** to keep the icons shown. A new session starts expanded.
+1. Click **New Group**, give it a short name and use **Add Apps** to choose its contents. Select a group in the sidebar to edit it. The number beside each group is its member count.
+2. Choose **Icons**, **Names** or **Both** for individual dropdowns. Choose **One menu** to put all groups under the BentoBar icon. Click the symbol beside the group name to change it.
+3. Try the dropdown in the preview. It uses the same commands as the menu bar. The preview shows BentoBar’s own items. macOS determines the final position and available space. Use the arrows to reorder groups and members.
+4. The dropdown shows how many group members are running. Choose **Open** or **Show** for an app. **More Actions** includes Finder and window controls. Background helpers may only offer Finder. A menu-only app might have no window to show.
+5. Use **In menu** to show or hide the group. The eye changes which members appear in the dropdown. These choices leave the original macOS icons alone.
 
-If you lose sight of the control, reopen BentoBar from the Dock, Finder or Bento and use **Show Hidden Icons** or **Disable BentoBar**. Disabling removes the divider and separate group menus while keeping the control available. Quitting also releases the space.
+## Hide duplicate icons
 
-macOS controls placement and available space. Some system icons stay fixed. A notch, a crowded menu, or a macOS release that limits status item width may affect the result. You can Command-drag separate group menus to the right of the divider to keep them visible.
+Try the dropdown first. Choose **Hide Originals…** in the group and open Menu Bar settings. Under **Allow in the Menu Bar**, turn off the originals you want to hide. Restore them by turning those switches back on. The macOS setting persists when a group is removed or BentoBar quits. Some apps only offer a switch in their own preferences. If you need a menu-only app’s custom controls, leave its icon enabled.
 
-## Group app shortcuts
+Optional **Hide Selected** and **Restore Selected** actions require Accessibility access. Keep the English Menu Bar settings pane open. BentoBar looks for unique, exact switch labels and checks each value after a change. If it says **Check in Settings**, inspect that icon manually. Settings layouts and available controls vary by macOS version. Group menus provide shortcuts and window actions. Third-party menu widgets stay in their original apps.
 
-Create a group, choose an icon, and select **Add Apps**. Search by name or bundle ID. BentoBar checks Applications, System Applications, and your home Applications folder, including one level of subfolders. It also checks for the four expected Bento apps beside BentoBar using their names, bundle IDs and executable locations. **Refresh** updates the catalog.
+## Hide a section temporarily
 
-Use the sidebar arrows to reorder groups and the row arrows to reorder shortcuts. The eye toggles a shortcut. The **Visible** switch toggles the whole group. Hidden groups remain editable in the sidebar. Removing a shortcut or group leaves the app installed.
-
-- **One menu** puts visible groups inside the BentoBar control.
-- **Names**, **Icons**, and **Both** add separate menus for visible groups. The main control keeps a copy of each visible group so you can reach it on a crowded display.
-
-A shortcut opens an app when you choose it. It cannot reproduce the controls of that app’s original menu icon. BentoBar stores its settings, group names and ordered shortcut IDs in local preferences.
+Open the sliders button beside the style picker and enable **Use a movable divider**. Hold Command and drag the divider to the left of your group menus. Collapsing it pushes everything on its left out of view, including unrelated icons. Use **Shift-Command-H** or the divider settings to expand it. Choose a delay of 1–120 seconds for automatic collapse, or zero for manual control. The divider starts expanded when in use. macOS may limit the space available.
 
 ## Optional MCP access
 
@@ -32,7 +28,7 @@ Use **MCP off · Set Up…** in the footer to copy the local bridge path and ena
 | --- | --- |
 | `bentobar_status` | Read all settings, allowed symbols, group IDs, shortcuts and visibility. |
 | `bentobar_apps` | Optional `search` returns matching names and bundle IDs. |
-| `bentobar_settings` | Set any of `enabled`, `collapsed`, `delay` (0–120 seconds), `style` (`compact`, `names`, `icons`, `both`). |
+| `bentobar_settings` | Set any of `enabled`, `divider`, `collapsed`, `delay` (0–120 seconds), `style` (`compact`, `names`, `icons`, `both`). |
 | `bentobar_create_group` | Supply a unique `name` of 1–24 characters. Returns `groupID`. Up to 24 groups. |
 | `bentobar_edit_group` | Supply `groupID` and change `name`, `symbol`, `visible` or `position`. |
 | `bentobar_delete_group` | Supply `groupID` to remove the group and its shortcuts. |
