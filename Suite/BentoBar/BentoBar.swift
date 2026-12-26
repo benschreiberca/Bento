@@ -42,6 +42,7 @@ private enum BarSheet: Identifiable {
 
 private final class BarEditor: ObservableObject {
   @Published var options = false
+  @Published var preview: String?
   @Published var sheet: BarSheet?
   @Published var name = ""
   @Published var search = ""
@@ -151,7 +152,7 @@ struct BarView: View {
     VStack(alignment: .leading, spacing: 0) {
       BentoHomeButton().padding(.horizontal, SuiteStyle.inset).padding(.top, 16)
       HStack(spacing: 10) {
-        SuiteSymbol(icon: "menubar.rectangle", tint: .indigo)
+        BentoAppBadge()
         Text("BentoBar").font(.title2.bold())
         Spacer()
       }.padding(SuiteStyle.inset)
@@ -199,10 +200,22 @@ struct BarView: View {
     }.frame(width: SuiteStyle.sidebar).background(.bar)
   }
 
+  private func previewBinding(_ id: String) -> Binding<Bool> {
+    Binding(
+      get: { edit.preview == id }, set: { if !$0 && edit.preview == id { edit.preview = nil } })
+  }
+  private var widget: some View {
+    BarWidget(model: model, close: { edit.preview = nil }, edit: { model.selection = $0 })
+  }
+
   private var controls: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         Text("Your menu bar").font(.title2.bold())
+        Button("Preview") {
+          model.widgetSelection = current?.id
+          edit.preview = "sample"
+        }.buttonStyle(.link).popover(isPresented: previewBinding("sample")) { widget }
         Spacer()
         Picker(
           "Menu style",
@@ -237,10 +250,14 @@ struct BarView: View {
                 ForEach(state.separateMenus) { group in
                   Button {
                     model.selection = group.id
-                    menus?.preview(group)
+                    model.widgetSelection = group.id
+                    edit.preview = group.id
                   } label: {
                     HStack(spacing: 5) {
-                      if state.style != .names { Image(systemName: group.symbol) }
+                      if state.style != .names {
+                        Image(nsImage: BentoMark.menu(group.symbol, title: group.name))
+                          .renderingMode(.template)
+                      }
                       if state.style != .icons { Text(group.name) }
                     }.font(.system(size: 14, weight: .semibold)).padding(.horizontal, 9).frame(
                       height: 26
@@ -249,16 +266,22 @@ struct BarView: View {
                       .white.opacity(current?.id == group.id ? 0.27 : 0.09),
                       in: RoundedRectangle(cornerRadius: 6))
                   }.help(group.name).accessibilityLabel("Open \(group.name) dropdown")
+                    .popover(isPresented: previewBinding(group.id)) { widget }
                 }
               }.frame(minWidth: space.size.width, alignment: .trailing)
             }.defaultScrollAnchor(.trailing)
           }.frame(height: 30)
           Button {
-            menus?.preview(nil)
+            model.widgetSelection = current?.id
+            edit.preview = "control"
           } label: {
-            Image(systemName: state.collapsed ? "chevron.left.circle.fill" : "menubar.rectangle")
+            Image(
+              nsImage: BentoMark.menu(
+                state.collapsed ? "chevron.left" : "line.3.horizontal.decrease", title: "BentoBar")
+            ).renderingMode(.template)
               .font(.system(size: 16, weight: .semibold)).padding(.horizontal, 5).frame(height: 26)
-          }.help("BentoBar menu").accessibilityLabel("BentoBar menu")
+          }.help("BentoBar widget").accessibilityLabel("BentoBar widget")
+            .popover(isPresented: previewBinding("control")) { widget }
           Divider().frame(height: 16).overlay(.white.opacity(0.4))
           TimelineView(.everyMinute) { context in
             Text(context.date, style: .time).monospacedDigit().fixedSize()
@@ -274,8 +297,8 @@ struct BarView: View {
           } else {
             Text(
               state.style == .compact
-                ? "Click the BentoBar icon to browse all your groups."
-                : "Click a group above to try its dropdown. Select a group on the left to edit it.")
+                ? "Click the BentoBar icon above to try your live widget."
+                : "Click a group above to try its widget. Choose a group on the left to edit it.")
           }
         }.font(.callout.weight(.medium)).padding(.horizontal, 3)
       }.padding(14).foregroundStyle(.white)
@@ -354,6 +377,18 @@ struct BarView: View {
         let count = group.visibleMembers.filter { model.running.contains($0.id) }.count
         Text("\(count) of \(group.visibleMembers.count) running").foregroundStyle(.secondary)
         Spacer()
+        Picker(
+          "Widget",
+          selection: Binding(
+            get: { group.widget?.rawValue ?? "auto" },
+            set: { model.perform("edit_group", ["groupID": group.id, "widget": $0]) }
+          )
+        ) {
+          Text("Auto · " + group.widgetKind.title).tag("auto")
+          ForEach(WidgetKind.allCases, id: \.rawValue) { item in
+            Text(item.title).tag(item.rawValue)
+          }
+        }.fixedSize().controlSize(.small)
         Button("Hide Originals…", systemImage: "menubar.arrow.up.rectangle") {
           edit.sheet = .originals(group)
         }.disabled(!state.enabled || !group.visible || group.visibleMembers.isEmpty)
@@ -394,6 +429,13 @@ struct BarView: View {
         }.buttonStyle(.link).frame(width: 48)
       }
       Divider().frame(height: 14)
+      Button {
+        model.perform(
+          "edit_app", ["groupID": group.id, "bundleID": member.id, "pinned": member.pinned != true])
+      } label: {
+        Image(systemName: member.pinned == true ? "pin.fill" : "pin").frame(width: 16)
+      }.help(member.pinned == true ? "Unpin from top of widget" : "Pin to top of widget")
+        .accessibilityLabel(member.pinned == true ? "Unpin shortcut" : "Pin shortcut")
       arrows(index, group.members.count) { position in
         model.perform(
           "edit_app", ["groupID": group.id, "bundleID": member.id, "position": position])

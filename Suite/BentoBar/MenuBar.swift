@@ -1,9 +1,12 @@
-import AppKit
+import SwiftUI
 
-@MainActor final class BarMenus: NSObject, ObservableObject {
+@MainActor final class BarMenus: NSObject, ObservableObject, NSPopoverDelegate {
   private weak var model: BarModel?
   private var control: NSStatusItem?
   private var divider: NSStatusItem?
+  private let panel = NSPopover()
+  private weak var anchor: NSStatusBarButton?
+  private var fallback = NSMenu()
   private var slots: [NSStatusItem] = []
   private var showWindow: (() -> Void)?
 
@@ -32,8 +35,8 @@ import AppKit
     let state = model.state
     if control == nil { control = item("Control") }
     let menu = NSMenu()
-    let symbol = state.collapsed ? "chevron.left.circle.fill" : "menubar.rectangle"
-    control?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "BentoBar")
+    let symbol = state.collapsed ? "chevron.left" : "line.3.horizontal.decrease"
+    control?.button?.image = BentoMark.menu(symbol, title: "BentoBar")
     control?.button?.toolTip = "BentoBar"
     if state.hasDivider {
       add(
@@ -51,21 +54,25 @@ import AppKit
     if !menu.items.isEmpty { menu.addItem(.separator()) }
     add("Open BentoBar…", to: menu, action: #selector(show))
     add("Quit BentoBar", to: menu, action: #selector(quit))
-    control?.menu = menu
+    fallback = menu
+    bind(control?.button, group: nil)
 
     // Each position owns its status item. Reordering changes the contents of those slots.
     let groups = state.separateMenus
-    while slots.count > groups.count { NSStatusBar.system.removeStatusItem(slots.removeLast()) }
+    while slots.count > groups.count {
+      if slots.last?.button === anchor { panel.close() }
+      NSStatusBar.system.removeStatusItem(slots.removeLast())
+    }
     while slots.count < groups.count { slots.append(item("Shortcut.\(slots.count)")) }
     for (slot, group) in zip(slots, groups.reversed()) {
       slot.button?.toolTip = group.name
       slot.button?.title = (state.style == .names || state.style == .both) ? group.name : ""
       slot.button?.image =
         (state.style == .icons || state.style == .both)
-        ? NSImage(systemSymbolName: group.symbol, accessibilityDescription: group.name) : nil
+        ? BentoMark.menu(group.symbol, title: group.name) : nil
       slot.button?.imagePosition =
         state.style == .both ? .imageLeading : (state.style == .icons ? .imageOnly : .noImage)
-      slot.menu = shortcuts(group)
+      bind(slot.button, group: group)
     }
     if !state.hasDivider {
       if let divider {
@@ -94,9 +101,48 @@ import AppKit
     return row
   }
 
-  func preview(_ group: BarGroup?) {
-    let menu = group.map { shortcuts($0) } ?? control?.menu?.copy() as? NSMenu
-    menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+  private func bind(_ button: NSStatusBarButton?, group: BarGroup?) {
+    guard let button else { return }
+    button.identifier = group.map { NSUserInterfaceItemIdentifier($0.id) }
+    button.target = self
+    button.action = #selector(clicked(_:))
+    button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    button.setAccessibilityLabel(group?.name ?? "BentoBar")
+  }
+
+  @objc private func clicked(_ button: NSStatusBarButton) {
+    guard let model else { return }
+    let group = model.state.visibleGroups.first { $0.id == button.identifier?.rawValue }
+    let wasOpen = panel.isShown && anchor === button
+    if panel.isShown { panel.close() }
+    if NSApp.currentEvent?.type == .rightMouseUp
+      || NSApp.currentEvent?.modifierFlags.contains(.control) == true
+    {
+      let menu = group.map { shortcuts($0) } ?? fallback
+      menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
+      return
+    }
+    if wasOpen { return }
+    if let group { model.widgetSelection = group.id }
+    model.refreshRunning()
+    anchor = button
+    panel.behavior = .transient
+    panel.animates = false
+    panel.delegate = self
+    let widget = BarWidget(
+      model: model, close: { [weak self] in self?.panel.close() },
+      edit: { [weak self] id in
+        self?.model?.selection = id
+        self?.showWindow?()
+      })
+    panel.contentViewController = NSHostingController(rootView: widget)
+    panel.contentSize = NSSize(width: 404, height: 550)
+    panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+  }
+
+  func popoverDidClose(_ notification: Notification) {
+    panel.contentViewController = nil
+    anchor = nil
   }
 
   func shortcuts(_ group: BarGroup) -> NSMenu {

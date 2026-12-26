@@ -38,9 +38,8 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     window.isReleasedWhenClosed = false
     model.monitor()
     change = model.$awake.combineLatest(model.$session).sink { [weak self] active, session in
-      let symbol = active ? "cup.and.saucer.fill" : session == nil ? "cup.and.saucer" : "clock"
-      self?.item.button?.image = NSImage(
-        systemSymbolName: symbol, accessibilityDescription: "BentoPower")
+      let symbol = active ? "bolt.fill" : session == nil ? "bolt" : "clock"
+      self?.item.button?.image = BentoMark.menu(symbol, title: "BentoPower")
       self?.item.button?.toolTip =
         active
         ? "BentoPower · Keep Awake active"
@@ -86,7 +85,7 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
       .target = self
     win.addItem(withTitle: "Keep Awake", action: #selector(awake), keyEquivalent: "2").target = self
     NSApp.mainMenu = bar
-    item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu

@@ -12,7 +12,7 @@ with (contents / "Info.plist").open("rb") as fp:
 assert info.get("LSRequiresNativeExecution") is True, "BentoPower must require native execution"
 assert info["CFBundleIdentifier"] == "local.bento.BentoPower"
 assert info["CFBundleExecutable"] == "BentoPower"
-assert info["CFBundleShortVersionString"] == "0.5.1"
+assert info["CFBundleShortVersionString"] == "0.5.2"
 assert info["LSMinimumSystemVersion"] == "12.0"
 found = set()
 for path in contents.rglob("*"):

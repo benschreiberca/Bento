@@ -49,12 +49,26 @@ import AppKit
     precondition(OriginalIcons.uniqueIndex(for: "Amber", labels: ["Amber Beta", "Amber"]) == 1)
     precondition(OriginalIcons.uniqueIndex(for: "Amber", labels: ["Amber", "Amber"]) == nil)
     precondition(OriginalIcons.uniqueIndex(for: "Amber", labels: ["Amber Beta"]) == nil)
+    let before = TrafficSample(time: 7, links: ["en0": (400, 100), "en2": (50, 80)])
+    let after = TrafficSample(time: 9, links: ["en0": (700, 300), "en1": (80000, 20000)])
+    precondition(after.rate(since: before) == TransferRate(down: 150, up: 100))
+    precondition(before.rate(since: after) == nil)
+    precondition(TrafficSample(time: 8, links: ["en0": (15, 50)]).rate(since: before) == nil)
+    precondition(TrafficSample(time: 9, links: [:]).rate(since: before) == nil)
+    precondition(BarGroup(name: "Network").widgetKind == .network)
+    precondition(BarGroup(name: "Utilities").widgetKind == .utilities)
+    precondition(BarGroup(name: "Music").widgetKind == .apps)
     let initial = apply("status")
     precondition(initial["collapsed"] as? Bool == false)
     let apps = apply("apps", ["search": "AMb"])["apps"] as! [Object]
     precondition(apps.count == 1 && apps[0]["bundleID"] as? String == "test.A")
     precondition(!String(describing: apps).contains("/fake"))
     let first = apply("create_group", ["name": " Focus "])["groupID"] as! String
+    apply("edit_group", ["groupID": first, "widget": "network"])
+    precondition(model.state.groups.first?.widgetKind == .network)
+    apply("edit_group", ["groupID": first, "widget": "bad"], reject: true)
+    apply("edit_group", ["groupID": first, "widget": "auto"])
+    precondition(model.state.groups.first?.widgetKind == .apps)
     let second = apply("create_group", ["name": "Music"])["groupID"] as! String
     apply("create_group", ["name": "focus"], reject: true)
     apply("create_group", ["name": "  "], reject: true)
@@ -64,6 +78,21 @@ import AppKit
     apply("edit_group", ["groupID": first, "symbol": "unknown"], reject: true)
     apply("add_app", ["groupID": first, "bundleID": "/fake/Amber.app"], reject: true)
     for id in ["test.A", "test.B"] { apply("add_app", ["groupID": first, "bundleID": id]) }
+    apply("edit_group", ["groupID": first, "layout": "rows"])
+    apply("edit_group", ["groupID": first, "layout": "other"], reject: true)
+    apply("edit_app", ["groupID": first, "bundleID": "test.B", "pinned": true])
+    let pinned = model.state.groups[1]
+    precondition(
+      pinned.layout == .rows
+        && pinned.widgetRows(running: [], runningOnly: false).map(\.id) == ["test.B", "test.A"])
+    precondition(pinned.members.map(\.id) == ["test.A", "test.B"])
+    precondition(pinned.widgetRows(running: ["test.A"], runningOnly: true).map(\.id) == ["test.A"])
+    let previous = try JSONDecoder().decode(
+      BarGroup.self,
+      from: Data(
+        #"{"name":"Work","id":"g","symbol":"star","visible":true,"members":[{"id":"a","visible":true}]}"#
+          .utf8))
+    precondition(previous.layout == nil && previous.members.first?.pinned == nil)
     apply("add_app", ["groupID": first, "bundleID": "test.A"], reject: true)
     apply("edit_app", ["groupID": first, "bundleID": "test.B", "position": 1, "visible": false])
     precondition(model.state.groups[1].members.map(\.id) == ["test.B", "test.A"])
@@ -93,6 +122,8 @@ import AppKit
     precondition(model.state.collapsed && model.state.delay == 8)
     let menus = BarMenus(model: model)
     let focus = model.state.groups[1]
+    precondition(focus.widgetRows(running: ["test.B"], runningOnly: true).isEmpty)
+    precondition(focus.widgetRows(running: [], runningOnly: false).map(\.id) == ["test.A"])
     let menu = menus.shortcuts(focus)
     precondition(menu.item(withTitle: "Open Amber")?.representedObject as? String == "test.A")
     precondition(menu.item(withTitle: "Open Blue") == nil)

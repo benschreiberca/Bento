@@ -34,8 +34,10 @@ import SwiftUI
       }
       .defaultSize(width: 940, height: 660)
       .windowResizability(.contentMinSize)
-      MenuBarExtra("BentoSnap", systemImage: "rectangle.split.2x1") {
+      MenuBarExtra {
         WindowMenu(model: model)
+      } label: {
+        Image(nsImage: BentoMark.menu("rectangle.split.2x1", title: "BentoSnap")).accessibilityLabel("BentoSnap")
       }
     }
   }
@@ -79,7 +81,7 @@ private struct WindowSidebar: View {
     VStack(alignment: .leading, spacing: 15) {
       BentoHomeButton()
       HStack {
-        SuiteSymbol(icon: "rectangle.split.2x1", tint: .blue)
+        BentoAppBadge()
         Text("BentoSnap").font(.title2.bold())
       }
       Toggle("Window control", isOn: Binding(get: { model.enabled }, set: model.setEnabled))

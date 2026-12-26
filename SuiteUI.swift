@@ -126,7 +126,10 @@ struct BentoHomeButton: View {
       alert.addButton(withTitle: "Cancel")
       if alert.runModal() == .alertFirstButtonReturn {
         NSWorkspace.shared.open(
-          URL(string: "https://github.com/benschreiberca/Bento/blob/feature/bento-power/docs/BentoHome.md")!)
+          URL(
+            string:
+              "https://github.com/benschreiberca/Bento/blob/feature/bento-power/docs/BentoHome.md")!
+        )
       }
       return
     }
@@ -142,5 +145,37 @@ struct BentoHomeButton: View {
     NSWorkspace.shared.openApplication(at: url, configuration: options) { _, error in
       if let error { DispatchQueue.main.async { NSAlert(error: error).runModal() } }
     }
+  }
+}
+
+// Template art stays legible on light, dark and tinted menu bars.
+enum BentoMark {
+  static func menu(_ symbol: String, title: String) -> NSImage {
+    let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
+      .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
+    let image = NSImage(size: NSSize(width: 23, height: 18), flipped: false) { _ in
+      NSColor.black.setFill()
+      for y: CGFloat in [1.5, 10] {
+        NSBezierPath(
+          roundedRect: NSRect(x: 0.5, y: y, width: 4, height: 6.5), xRadius: 1.35, yRadius: 1.35
+        ).fill()
+      }
+      if let glyph {
+        let ratio = min(16 / glyph.size.width, 16 / glyph.size.height)
+        let w = glyph.size.width * ratio
+        let h = glyph.size.height * ratio
+        glyph.draw(in: NSRect(x: 15 - w / 2, y: 9 - h / 2, width: w, height: h))
+      }
+      return true
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = title
+    return image
+  }
+}
+struct BentoAppBadge: View {
+  var body: some View {
+    Image(nsImage: NSApplication.shared.applicationIconImage).resizable()
+      .interpolation(.high).frame(width: 37, height: 37).accessibilityHidden(true)
   }
 }

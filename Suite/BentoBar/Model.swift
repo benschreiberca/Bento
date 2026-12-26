@@ -73,6 +73,7 @@ struct BarApp: Identifiable {
 struct BarMember: Codable, Equatable, Identifiable {
   let id: String
   var visible = true
+  var pinned: Bool?
 }
 
 struct BarGroup: Codable, Equatable, Identifiable {
@@ -85,6 +86,9 @@ struct BarGroup: Codable, Equatable, Identifiable {
   var symbol = "folder"
   var visible = true
   var members: [BarMember] = []
+  enum Layout: String, Codable { case tiles, rows }
+  var layout: Layout?
+  var widget: WidgetKind?
   var visibleMembers: [BarMember] { members.filter(\.visible) }
 }
 
@@ -110,6 +114,7 @@ struct BarState: Codable, Equatable {
   @Published private(set) var state: BarState
   @Published var apps: [BarApp]
   @Published var selection: String?
+  @Published var widgetSelection: String?
   @Published var notice: String?
   @Published var running: Set<String> = []
   private var observations = Set<AnyCancellable>()
@@ -194,10 +199,12 @@ struct BarState: Codable, Equatable {
         let item = app(member.id)
         return [
           "bundleID": member.id, "visible": member.visible, "name": item?.name ?? member.id,
-          "available": item != nil, "position": i + 1,
+          "pinned": member.pinned == true, "available": item != nil, "position": i + 1,
         ]
       }
       return [
+        "layout": (group.layout ?? .tiles).rawValue, "widget": group.widgetKind.rawValue,
+        "widgetSetting": group.widget?.rawValue ?? "auto",
         "groupID": group.id, "name": group.name, "symbol": group.symbol, "visible": group.visible,
         "position": index + 1, "members": members,
       ]
@@ -304,6 +311,21 @@ struct BarState: Codable, Equatable {
           guard let value = validName(raw, excluding: id) else { return invalidName }
           group.name = value
         }
+        if let raw = args["layout"] as? String {
+          guard let layout = BarGroup.Layout(rawValue: raw) else {
+            return ["error": "Choose tiles or rows."]
+          }
+          group.layout = layout
+        }
+        if let widget = args["widget"] as? String {
+          if widget == "auto" {
+            group.widget = nil
+          } else if let kind = WidgetKind(rawValue: widget) {
+            group.widget = kind
+          } else {
+            return ["error": "Choose auto, apps, network or utilities."]
+          }
+        }
         if let symbol = args["symbol"] as? String {
           guard BarGroup.symbols.contains(symbol) else {
             return ["error": "Choose a symbol listed in status."]
@@ -329,7 +351,10 @@ struct BarState: Codable, Equatable {
         }
         var member = next.groups[index].members.remove(at: i)
         if name == "bentobar_edit_app" {
-          guard args.count > 2 else { return ["error": "Choose visibility or a new position."] }
+          guard args.count > 2 else {
+            return ["error": "Choose pinning, visibility or a new position."]
+          }
+          if let pinned = args["pinned"] as? Bool { member.pinned = pinned }
           if let visible = args["visible"] as? Bool { member.visible = visible }
           let position = args["position"] as? Int ?? i + 1
           guard (1...group.members.count).contains(position) else {

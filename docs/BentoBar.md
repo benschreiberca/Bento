@@ -7,8 +7,22 @@ BentoBar runs independently. Closing its window leaves the menu control availabl
 1. Click **New Group**, give it a short name and use **Add Apps** to choose its contents. Select a group in the sidebar to edit it. The number beside each group is its member count.
 2. Choose **Icons**, **Names** or **Both** for individual dropdowns. Choose **One menu** to put all groups under the BentoBar icon. Click the symbol beside the group name to change it.
 3. Try the dropdown in the preview. It uses the same commands as the menu bar. The preview shows BentoBar’s own items. macOS determines the final position and available space. Use the arrows to reorder groups and members.
-4. The dropdown shows how many group members are running. Choose **Open** or **Show** for an app. **More Actions** includes Finder and window controls. Background helpers may only offer Finder. A menu-only app might have no window to show.
+4. Click a tile to open or show an app. Use **…** to pin the app, hide its windows or reveal it in Finder. Background helpers may only offer Finder. A menu-only app might have no window to show.
 5. Use **In menu** to show or hide the group. The eye changes which members appear in the dropdown. These choices leave the original macOS icons alone.
+
+## Customize a dashboard
+
+Click a group icon or the main BentoBar symbol. Right-click for the classic menu. Choose a group in the panel and use the layout button beside **All / Running** to switch between tiles and rows. Each group remembers its own choice. Pins move to the front of the panel without changing the order in the editor. Hidden apps stay out of search. Type part of a name in the bottom field and press Return to open the first available match.
+
+Use the sliders beside search or the editor’s **Widget** picker to choose a dashboard.
+
+| Dashboard | What it shows | Quick actions |
+| --- | --- | --- |
+| Network | Combined download and upload speeds on this Mac, excluding loopback and VPN tunnel interfaces. These are device totals, independent of the apps in the group. | Open Network Settings or copy the latest rates. |
+| CPU & storage | Mac-wide CPU usage and available space on the volume containing the home folder. | Open Storage Settings or copy the latest readings. |
+| App activity | Number and icons of running apps among visible members. | Filter to running apps and use each app’s action menu. |
+
+Automatic mode recognizes Network, Network Monitoring, Network Monitors, Utilities, System Stats and System by name. Other groups default to App activity. Samples stay in memory and update once a second while the relevant dashboard is visible. Graphs hold up to 30 readings. Storage refreshes every 15 seconds. Copying replaces the current clipboard contents.
 
 ## Hide duplicate icons
 
@@ -30,10 +44,10 @@ Use **MCP off · Set Up…** in the footer to copy the local bridge path and ena
 | `bentobar_apps` | Optional `search` returns matching names and bundle IDs. |
 | `bentobar_settings` | Set any of `enabled`, `divider`, `collapsed`, `delay` (0–120 seconds), `style` (`compact`, `names`, `icons`, `both`). |
 | `bentobar_create_group` | Supply a unique `name` of 1–24 characters. Returns `groupID`. Up to 24 groups. |
-| `bentobar_edit_group` | Supply `groupID` and change `name`, `symbol`, `visible` or `position`. |
+| `bentobar_edit_group` | Supply `groupID` and change `name`, `symbol`, `visible`, `position`, `layout` (tiles or rows), or `widget` (auto, apps, network or utilities). |
 | `bentobar_delete_group` | Supply `groupID` to remove the group and its shortcuts. |
 | `bentobar_add_app` | Supply `groupID` and an installed `bundleID`. |
-| `bentobar_edit_app` | Supply `groupID`, `bundleID` and a new `position` or `visible` value. |
+| `bentobar_edit_app` | Supply `groupID`, `bundleID` and a new `position`, `pinned` or `visible` value. |
 | `bentobar_remove_app` | Supply `groupID` and `bundleID` to remove the shortcut. |
 
 Positions start at 1 and include hidden entries. Invalid edits leave the previous settings intact.

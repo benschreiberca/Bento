@@ -93,12 +93,12 @@ enum Channel {
     #if SUITE_AGENT
     static let tools = utilityTools.map(\.schema)
     #if BENTOPOWER
-    static let version = "0.5.1"
+    static let version = "0.5.2"
     #else
-    static let version = "2.1.0"
+    static let version = "2.2.0"
     #endif
     #else
-    static let version = "2.1.0"
+    static let version = "2.2.0"
     static func tool(
       _ suffix: String, _ description: String, _ fields: [String: String] = [:],
       required: [String] = [], read: Bool = false

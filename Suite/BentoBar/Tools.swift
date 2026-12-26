@@ -22,9 +22,10 @@ let utilityTools: [UtilityTool] = [
     ["name": "string"], required: ["name"]),
   UtilityTool(
     "bentobar_edit_group",
-    "Change a group’s name, visibility, symbol (see symbols in status), or 1-based position including hidden groups.",
+    "Change a group’s name, visibility, layout (tiles or rows), widget (auto, apps, network, utilities), symbol (see symbols in status), or 1-based position including hidden groups.",
     [
       "groupID": "string", "name": "string", "visible": "boolean", "symbol": "string",
+      "widget": "string", "layout": "string",
       "position": "integer",
     ], required: ["groupID"]),
   UtilityTool(
@@ -36,8 +37,11 @@ let utilityTools: [UtilityTool] = [
     ["groupID": "string", "bundleID": "string"], required: ["groupID", "bundleID"]),
   UtilityTool(
     "bentobar_edit_app",
-    "Change shortcut visibility or 1-based position within a group, counting hidden shortcuts.",
-    ["groupID": "string", "bundleID": "string", "visible": "boolean", "position": "integer"],
+    "Change shortcut pinning, visibility or 1-based position within a group, counting hidden shortcuts.",
+    [
+      "groupID": "string", "bundleID": "string", "visible": "boolean", "pinned": "boolean",
+      "position": "integer",
+    ],
     required: ["groupID", "bundleID"]),
   UtilityTool(
     "bentobar_remove_app", "Remove a shortcut from a group without changing the installed app.",

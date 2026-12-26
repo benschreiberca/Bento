@@ -32,7 +32,7 @@ private final class ClipDelegate: NSObject, NSApplicationDelegate {
     MenuBarExtra {
       ClipMenu(model: model)
     } label: {
-      Label("BentoClip", systemImage: model.recording ? "clipboard.fill" : "clipboard")
+      Image(nsImage: BentoMark.menu(model.recording ? "clipboard.fill" : "clipboard", title: "BentoClip")).accessibilityLabel(model.recording ? "BentoClip recording" : "BentoClip paused")
     }
   }
 }
@@ -114,7 +114,7 @@ private struct ClipWindow: View {
     VStack(alignment: .leading, spacing: 14) {
       BentoHomeButton()
       HStack {
-        SuiteSymbol(icon: "lock.fill", tint: .teal)
+        BentoAppBadge()
         Text("Private history").font(.headline)
       }
       Text("Clips stay in memory. Quitting BentoClip clears everything, including pins.")

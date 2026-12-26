@@ -2,7 +2,9 @@
 
 **[Bento Launcher preview](docs/BentoHome.md)** brings five independent utilities together. Check versions, open an app or control its MCP session from one window. Return from any utility using **Back to Bento Launcher**.
 
-This branch includes the [interactive BentoBar preview and group menus](docs/BentoBar.md) and optional [BentoPower](docs/BentoPower.md). The Homebrew release below is still 2.0.0. Its screenshot shows the previous launcher.
+<img src="docs/images/bento-family.png" width="800" alt="The six Bento apps and their four menu bar icons share two stacked tiles on the left.">
+
+This branch includes [BentoBar dashboards](docs/BentoBar.md) with pinned apps, search, network rates and system readings, plus optional [BentoPower](docs/BentoPower.md). The Homebrew release below is still 2.0.0. Its screenshot shows the previous launcher.
 
 [Current state](docs/Current-State.md) · [Installation](docs/Installation.md) · [Agent setup](docs/SuiteAgents.md) · [Design](docs/Design.md) · [Vision](docs/Vision.md)
 

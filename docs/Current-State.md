@@ -1,6 +1,6 @@
 # Bento 2.0.0 · Current state
 
-**Preview branch** · See [Bento Launcher and BentoPower](BentoHome.md) for the 2.1.0 preview, per-app MCP switches and manual updates. The stable release is described below.
+**Preview branch** · See [Bento Launcher and BentoPower](BentoHome.md) for the 2.2.0 preview, per-app MCP switches and manual updates. The stable release is described below.
 
 December 22, 2026 · [Install](Installation.md) · [Vision](Vision.md)
 

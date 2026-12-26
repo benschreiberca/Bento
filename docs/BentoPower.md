@@ -1,6 +1,6 @@
 # BentoPower · Battery Management and Keep Awake
 
-December 26, 2026 · Preview 0.5.1. Separate from the macOS 14+ Bento 2.0.0 Homebrew package.
+December 26, 2026 · Preview 0.5.2. Separate from the macOS 14+ Bento 2.0.0 Homebrew package.
 
 ## What works in this preview
 
@@ -19,7 +19,7 @@ From Everyday, BentoPower suggests At my desk when at least 90% of two or more h
 
 ### Keep Awake (⌘2)
 
-Start with **what should end the session**. From the menu bar cup, choose **Until a download finishes…** or **Until an app quits…**. Quick timers, extension by 15 minutes and Stop are available there too. One session or automatic rule runs at a time.
+Start with **what should end the session**. From the Bento lightning bolt in the menu bar, choose **Until a download finishes…** or **Until an app quits…**. Quick timers, extension by 15 minutes and Stop are available there too. One session or automatic rule runs at a time.
 
 - **Download finishes** is the default. Click **Choose download…**, select a file, check the named task (for example, “Until Project.zip finishes downloading”) and click **Keep Mac awake**. The picker lists visible .crdownload, .download and .part items in Downloads, newest first. Refresh the list or use **Browse…** for another folder. macOS may ask for Downloads access when you open the picker.
 - **App quits** lets you pick a running app or browse for one. Keep Awake ends when that app quits.
