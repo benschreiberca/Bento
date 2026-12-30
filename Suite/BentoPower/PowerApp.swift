@@ -24,6 +24,25 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
 
   func applicationDidFinishLaunching(_ note: Notification) {
     installMenus()
+    agent.handler = { [weak model] name, args in
+      model?.handle(name, args) ?? ["error": "Unavailable"]
+    }
+    model.monitor()
+    change = model.$awake.combineLatest(model.$session).sink { [weak self] active, session in
+      let symbol = active ? "bolt.fill" : session == nil ? "bolt" : "clock"
+      self?.item.button?.image = BentoMark.menu(symbol, title: "BentoPower")
+      self?.item.button?.toolTip =
+        active
+        ? "BentoPower · Keep Awake active"
+        : session == nil ? "BentoPower" : "BentoPower · Waiting for trigger"
+    }
+    if !CommandLine.arguments.contains(UtilityHost.backgroundArgument) {
+      createWindow()
+      window.makeKeyAndOrderFront(nil)
+    }
+  }
+
+  private func createWindow() {
     window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 1000, height: 710),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
@@ -36,16 +55,6 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     window.setFrameAutosaveName("BentoPowerMain")
     window.delegate = self
     window.isReleasedWhenClosed = false
-    model.monitor()
-    change = model.$awake.combineLatest(model.$session).sink { [weak self] active, session in
-      let symbol = active ? "bolt.fill" : session == nil ? "bolt" : "clock"
-      self?.item.button?.image = BentoMark.menu(symbol, title: "BentoPower")
-      self?.item.button?.toolTip =
-        active
-        ? "BentoPower · Keep Awake active"
-        : session == nil ? "BentoPower" : "BentoPower · Waiting for trigger"
-    }
-    window.makeKeyAndOrderFront(nil)
   }
   private func installMenus() {
     let bar = NSMenu()
@@ -151,6 +160,8 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
   }
   @objc func quit() { NSApp.terminate(nil) }
   private func present() {
+    if window == nil { createWindow() }
+    NSApp.unhide(nil)
     if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
@@ -160,7 +171,12 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     present()
     return true
   }
-  func windowWillClose(_ notification: Notification) { agent.stop() }
+  func windowWillClose(_ notification: Notification) {
+    window.delegate = nil
+    window.contentView = nil
+    window = nil
+    // A window close leaves the user-authorized session running until quit or Turn Off.
+  }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   func applicationWillTerminate(_ notification: Notification) {
     model.stopSession()

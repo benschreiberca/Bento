@@ -1,6 +1,9 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 folder=".build/Bento Suite"
 mkdir -p "$folder"
 if [[ -d "$folder/Bento.app" ]]; then
@@ -20,10 +23,8 @@ for name in Bento BentoSnap BentoClip BentoBar; do
     BentoBar) identity=local.trail.BarTrail ;;
     *) exit 1 ;;
   esac
-  version=2.2.0
-  build=8
-  if [[ "$name" == Bento ]]; then version=2.2.1; build=9; fi
-  if [[ "$name" == BentoBar ]]; then version=2.2.2; build=10; fi
+  version=$(plutil -extract "$name" raw BentoVersions.json)
+  build="$version"
   display="$name"
   if [[ "$name" == Bento ]]; then display="Bento Launcher"; fi
   app="$folder/$display.app"
@@ -58,4 +59,8 @@ PLIST
   codesign --force --sign - --identifier "$identity" "$app"
   codesign --verify --strict --deep "$app"
 done
+./build-power.sh
+power=.build/power/BentoPower.app
+if [[ $(uname -m) == arm64 ]]; then power=.build/power/arm64/BentoPower.app; fi
+ditto "$power" "$folder/BentoPower.app"
 echo "Built $PWD/$folder"

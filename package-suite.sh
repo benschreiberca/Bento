@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Create a local component installer. Only the five expected bundles are packaged.
+# Create a local component installer. Only the six expected bundles are packaged.
 set -eu
 cd "${0:A:h}"
 if [[ $# == 0 ]]; then
@@ -13,9 +13,10 @@ else
 fi
 mkdir -p .build/installers
 work=$(mktemp -d "$PWD/.build/installer.XXXXXXXX")
-dest="$PWD/.build/installers/Bento-Suite-2.2.2-$(uname -m).pkg"
+version=$(plutil -extract Bento raw BentoVersions.json)
+dest="$PWD/.build/installers/Bento-Suite-${version}-$(uname -m).pkg"
 mkdir "$work/apps"
-for name in "Bento Launcher" BentoClean BentoClip BentoSnap BentoBar; do
+for name in "Bento Launcher" BentoClean BentoClip BentoSnap BentoBar BentoPower; do
   ditto --noextattr --norsrc "$source_dir/$name.app" "$work/apps/$name.app"
 done
 python3 Suite/Tests/check-distribution.py "$work/apps"
@@ -25,7 +26,7 @@ import plistlib,sys
 from pathlib import Path
 file = Path(sys.argv[1])
 entries = plistlib.loads(file.read_bytes())
-assert len(entries) == 5
+assert len(entries) == 6
 for entry in entries:
     entry["BundleIsRelocatable"] = False
     entry["BundleHasStrictIdentifier"] = True
@@ -33,7 +34,7 @@ for entry in entries:
 file.write_bytes(plistlib.dumps(entries))
 PY
 pkgbuild --root "$work/apps" --component-plist "$work/components.plist" \
-  --identifier local.trail.suite --version 2.2.2 --ownership recommended \
+  --identifier local.trail.suite --version "$version" --ownership recommended \
   --install-location "/Applications/Bento Suite" "$work/Bento.pkg"
 pkgutil --expand-full "$work/Bento.pkg" "$work/check"
 python3 - "$work/check/PackageInfo" <<'PY'
@@ -43,7 +44,7 @@ root = ET.parse(sys.argv[1]).getroot()
 assert root.get("install-location") == "/Applications/Bento Suite"
 assert root.get("identifier") == "local.trail.suite"
 assert root.find("scripts") is None
-assert len(root.findall("bundle-version/bundle")) == 5
+assert len(root.findall("bundle-version/bundle")) == 6
 assert len(root.findall("relocate/bundle")) == 0
 PY
 python3 Suite/Tests/check-distribution.py "$work/check/Payload"

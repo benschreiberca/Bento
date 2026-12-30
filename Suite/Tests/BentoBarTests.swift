@@ -2,6 +2,12 @@ import AppKit
 
 @main struct BentoBarTests {
   @MainActor static func main() async throws {
+    let mark = BarStatusIcon.image(collapsed: false)
+    let collapsed = BarStatusIcon.image(collapsed: true)
+    precondition(!mark.isTemplate && !collapsed.isTemplate)
+    precondition(mark.size.width > 23 && mark.size.height > 18 && mark.size.height <= 22)
+    precondition(mark.size == collapsed.size && mark.tiffRepresentation != collapsed.tiffRepresentation)
+    precondition(mark === BarStatusIcon.image(collapsed: false))
     let fm = FileManager.default
     let root = Bundle.main.bundleURL.appendingPathComponent("bar-Suite-" + UUID().uuidString)
     try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -31,6 +37,45 @@ import AppKit
       BarApp(id: "test.A", name: "Amber", url: URL(fileURLWithPath: "/fake/Amber.app")),
       BarApp(id: "test.B", name: "Blue", url: URL(fileURLWithPath: "/fake/Blue.app")),
     ]
+    let owners = MenuDiscovery.owners([
+      "status:com.FluidApp.app::Item-0", "status:com.knollsoft.Rectangle::Item-0",
+      "status:com.knollsoft.Rectangle::Item-1", "status:local.trail.ClipTrail::I",
+      "status:local.bento.BentoPower::I", "status:local.apptrail.Uninstaller::Item-0",
+      "status:com.apple.clock::time", "status:bogus", "control:foo::bar", "status:::",
+    ])
+    precondition(owners == ["com.FluidApp.app", "com.knollsoft.Rectangle"])
+    precondition(MenuDiscovery.recorded("com.loom.desktop.native", in: ["com.loom.desktop"]))
+    precondition(!MenuDiscovery.recorded("com.loom.desktop.helper", in: ["com.loom.desktop"]))
+    precondition(BarState().style == .compact)
+    let suite = "bar-test-" + UUID().uuidString
+    let store = UserDefaults(suiteName: suite)!
+    defer { store.removePersistentDomain(forName: suite) }
+    let legacy = #"{"enabled":true,"style":"names","delay":0,"groups":[{"id":"g","name":"Menu Bar","symbol":"star","visible":true,"members":[{"id":"test.A","visible":false,"pinned":true}]}]}"#
+    store.set(Data(legacy.utf8), forKey: "BarTrail.settings.v1")
+    let auto = BarModel(apps: catalog, defaults: store)
+    auto.capture(["test.A", "test.B", "unknown"])
+    auto.capture(["test.B"])
+    precondition(auto.state.style == .names && auto.state.groups.count == 1)
+    precondition(auto.state.groups[0].members == [
+      BarMember(id: "test.A", visible: false, pinned: true), BarMember(id: "test.B")])
+    auto.perform("edit_group", ["groupID": "g", "name": "Tray"])
+    auto.perform("remove_app", ["groupID": "g", "bundleID": "test.B"])
+    let reopened = BarModel(apps: catalog, defaults: store)
+    reopened.capture(["test.B"])
+    precondition(reopened.state.groups.count == 1 && reopened.state.groups[0].members.count == 1)
+    reopened.perform("delete_group", ["groupID": "g"])
+    reopened.capture(["test.A"])
+    precondition(reopened.state.groups.isEmpty && !reopened.state.autoGrouping)
+    let fresh = BarModel(apps: catalog)
+    fresh.perform("settings", ["autoGroup": false])
+    fresh.capture(["test.A"])
+    precondition(fresh.state.groups.isEmpty)
+    fresh.perform("settings", ["autoGroup": true])
+    fresh.capture(["test.A"])
+    precondition(fresh.state.groups.first?.name == "Menu Bar")
+    fresh.perform("settings", ["enabled": false])
+    fresh.capture(["test.B"])
+    precondition(fresh.state.groups[0].members.count == 1)
     let model = BarModel(apps: catalog)
     var exercised = Set<String>()
     @MainActor @discardableResult func apply(
@@ -79,6 +124,10 @@ import AppKit
       BarGroup(name: "Hidden", visible: false, members: [BarMember(id: "C")]),
     ])
     precondition(demand.ids == ["A"] && demand.network && demand.utilities)
+    let focusGroup = BarGroup(name: "Focus", members: [BarMember(id: "B")])
+    let other = BarGroup(name: "Network", members: [BarMember(id: "A")])
+    let focused = DashboardDemand(groups: [other, focusGroup], selected: focusGroup.id)
+    precondition(focused.ids == ["B"] && focused.network)
     let initial = apply("status")
     precondition(initial["collapsed"] as? Bool == false)
     let apps = apply("apps", ["search": "AMb"])["apps"] as! [Object]

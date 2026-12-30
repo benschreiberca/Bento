@@ -4,9 +4,9 @@ import SwiftUI
   private weak var model: BarModel?
   private var control: NSStatusItem?
   private var divider: NSStatusItem?
-  private let panel = NSPopover()
+  private var panel: NSPopover?
   private weak var anchor: NSStatusBarButton?
-  private var fallback = NSMenu()
+  private weak var dividerCommand: NSMenuItem?
   private var slots: [NSStatusItem] = []
   private var showWindow: (() -> Void)?
 
@@ -19,6 +19,15 @@ import SwiftUI
     self.model = model
     showWindow = show
     model.changed = { [weak self] in self?.update() }
+    let entry = NSMenuItem()
+    NSApp.mainMenu?.addItem(entry)
+    let section = NSMenu(title: "Menu Bar")
+    entry.submenu = section
+    let command = section.addItem(withTitle: "", action: #selector(toggleIcons), keyEquivalent: "h")
+    command.keyEquivalentModifierMask = [.command, .shift]
+    command.target = self
+    section.autoenablesItems = false
+    dividerCommand = command
     model.observeApps()
     update()
   }
@@ -34,33 +43,16 @@ import SwiftUI
     guard let model else { return }
     let state = model.state
     if control == nil { control = item("Control") }
-    let menu = NSMenu()
-    let symbol = state.collapsed ? "chevron.left" : "line.3.horizontal.decrease"
-    control?.button?.image = BentoMark.menu(symbol, title: "BentoBar")
+    control?.button?.image = BarStatusIcon.image(collapsed: state.collapsed)
     control?.button?.toolTip = "BentoBar"
-    if state.hasDivider {
-      add(
-        state.collapsed ? "Show Hidden Icons" : "Hide Icons Left of Divider", to: menu,
-        action: #selector(toggleIcons))
-    } else if !state.enabled {
-      add("Enable BentoBar", to: menu, action: #selector(enable))
-    }
-    for group in state.style == .compact ? state.visibleGroups : [] {
-      let row = NSMenuItem(title: group.name, action: nil, keyEquivalent: "")
-      row.image = NSImage(systemSymbolName: group.symbol, accessibilityDescription: nil)
-      row.submenu = shortcuts(group)
-      menu.addItem(row)
-    }
-    if !menu.items.isEmpty { menu.addItem(.separator()) }
-    add("Open BentoBar…", to: menu, action: #selector(show))
-    add("Quit BentoBar", to: menu, action: #selector(quit))
-    fallback = menu
+    dividerCommand?.title = state.collapsed ? "Show Hidden Icons" : "Hide Icons Left of Divider"
+    dividerCommand?.isEnabled = state.hasDivider
     bind(control?.button, group: nil)
 
     // Each position owns its status item. Reordering changes the contents of those slots.
     let groups = state.separateMenus
     while slots.count > groups.count {
-      if slots.last?.button === anchor { panel.close() }
+      if slots.last?.button === anchor { panel?.close() }
       NSStatusBar.system.removeStatusItem(slots.removeLast())
     }
     while slots.count < groups.count { slots.append(item("Shortcut.\(slots.count)")) }
@@ -93,6 +85,27 @@ import SwiftUI
       ? "Show hidden icons" : "Command-drag to position. Click to hide icons on the left."
   }
 
+  private func fallback(_ state: BarState) -> NSMenu {
+    let menu = NSMenu()
+    if state.hasDivider {
+      add(
+        state.collapsed ? "Show Hidden Icons" : "Hide Icons Left of Divider", to: menu,
+        action: #selector(toggleIcons))
+    } else if !state.enabled {
+      add("Enable BentoBar", to: menu, action: #selector(enable))
+    }
+    for group in state.style == .compact ? state.visibleGroups : [] {
+      let row = NSMenuItem(title: group.name, action: nil, keyEquivalent: "")
+      row.image = NSImage(systemSymbolName: group.symbol, accessibilityDescription: nil)
+      row.submenu = shortcuts(group)
+      menu.addItem(row)
+    }
+    if !menu.items.isEmpty { menu.addItem(.separator()) }
+    add("Open BentoBar…", to: menu, action: #selector(show))
+    add("Quit BentoBar", to: menu, action: #selector(quit))
+    return menu
+  }
+
   @discardableResult private func add(_ title: String, to menu: NSMenu, action: Selector)
     -> NSMenuItem
   {
@@ -113,26 +126,29 @@ import SwiftUI
   @objc private func clicked(_ button: NSStatusBarButton) {
     guard let model else { return }
     let group = model.state.visibleGroups.first { $0.id == button.identifier?.rawValue }
-    let wasOpen = panel.isShown && anchor === button
-    if panel.isShown { panel.close() }
+    let wasOpen = panel?.isShown == true && anchor === button
+    panel?.close()
     if NSApp.currentEvent?.type == .rightMouseUp
       || NSApp.currentEvent?.modifierFlags.contains(.control) == true
     {
-      let menu = group.map { shortcuts($0) } ?? fallback
+      let menu = group.map { shortcuts($0) } ?? fallback(model.state)
       menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
       return
     }
     if wasOpen { return }
     if let group { model.widgetSelection = group.id }
     model.refreshRunning()
+    model.scheduleDiscovery()
     anchor = button
+    let panel = NSPopover()
+    self.panel = panel
     panel.behavior = .transient
     panel.animates = false
     panel.delegate = self
     let layout = DashboardLayout.current(
       model.state.visibleGroups.count, screen: button.window?.screen)
     let widget = BarWidget(
-      model: model, layout: layout, close: { [weak self] in self?.panel.close() },
+      model: model, layout: layout, close: { [weak panel] in panel?.close() },
       edit: { [weak self] id in
         self?.model?.selection = id
         self?.showWindow?()
@@ -143,7 +159,10 @@ import SwiftUI
   }
 
   func popoverDidClose(_ notification: Notification) {
-    panel.contentViewController = nil
+    guard let closed = notification.object as? NSPopover else { return }
+    closed.contentViewController = nil
+    guard panel === closed else { return }
+    panel = nil
     anchor = nil
   }
 

@@ -29,7 +29,7 @@ enum BentoItem: String, CaseIterable, Identifiable {
   }
   var switchNote: String {
     switch self {
-    case .clip: return "Save any clipboard items you need first. In-memory history will be lost."
+    case .clip: return "Save any clips from versions before 2.3 before switching."
     case .app: return "Finish pending work or undo a removal before switching."
     case .power: return "Any Keep Awake session will stop."
     case .window: return "Window shortcuts will pause during the switch."
@@ -43,7 +43,7 @@ enum BentoItem: String, CaseIterable, Identifiable {
         "Agents can list apps, read usage and scan results, adjust selections and request actions for local review."
     case .clip:
       return
-        "Agents can see settings, pause recording and change retention. Clipboard contents stay private."
+        "Agents can see settings, pause recording and change the page size. Clipboard contents stay private."
     case .bar: return "Agents can list apps, edit groups, change menus and operate the divider."
     case .window:
       return "Agents can change keyboard shortcuts and move or restore the focused window."
@@ -55,7 +55,7 @@ enum BentoItem: String, CaseIterable, Identifiable {
     switch self {
     case .app: return "Full Disk Access optional"
     case .window: return "Uses Accessibility"
-    case .clip: return "Clipboard recording opt-in"
+    case .clip: return "Saves copied text locally"
     case .bar: return "Uses the menu bar"
     case .power: return "Battery read-only · Keep Awake optional"
     }

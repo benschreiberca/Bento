@@ -119,23 +119,27 @@ struct CPUReading {
 
   @Published var readings: [String: AppReading] = [:]
 
+  func watchApps(_ ids: Set<String>) async {
+    guard !ids.isEmpty else { readings = [:]; return }
+    while !Task.isCancelled {
+      readings = AppReading.read(ids)
+      do { try await Task.sleep(for: .seconds(3)) } catch { return }
+    }
+  }
+
   func watch(_ demand: DashboardDemand) async {
     traffic = []
     cpu = []
     disk = nil
     noLink = false
-    readings = [:]
-    guard !demand.ids.isEmpty || demand.network || demand.utilities else { return }
+    guard demand.network || demand.utilities else { return }
     var prior: TrafficSample?
     var ticks: CPUReading?
     var step = 0
     while !Task.isCancelled {
-      if step % 3 == 0 {
-        readings = AppReading.read(demand.ids)
-      }
       if demand.network {
         let current = TrafficSample.read()
-        noLink = current.links.isEmpty
+        if noLink != current.links.isEmpty { noLink = current.links.isEmpty }
         if let prior, let rate = current.rate(since: prior) {
           traffic = Array((traffic + [rate]).suffix(30))
         } else {

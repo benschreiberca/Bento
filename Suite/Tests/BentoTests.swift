@@ -25,13 +25,14 @@ import Foundation
     }
     let versions = try VersionCatalog.decode(
       Data(contentsOf: URL(fileURLWithPath: "BentoVersions.json")))
-    precondition(versions.status("BentoSnap", installed: "2.0.0") == .update("2.2.0"))
-    precondition(versions.status("BentoPower", installed: "0.5.0") == .update("0.5.2"))
-    precondition(versions.status("BentoPower", installed: "0.5.2") == .current)
-    precondition(versions.status("BentoPower", installed: "0.10.0") == .newer)
+    let current = versions.apps["Bento"]!
+    for name in ["Bento"] + BentoItem.allCases.map(\.rawValue) {
+      precondition(versions.status(name, installed: current) == .current)
+      precondition(versions.status(name, installed: "2.0.0") == .update(current))
+      precondition(versions.status(name, installed: "999.99.99") == .newer)
+    }
     precondition(versions.status("BentoPower", installed: nil) == .unknown)
     precondition(versions.status("BentoPower", installed: "0.x") == .unknown)
-    precondition(versions.status("Bento", installed: "2.2.1") == .current)
     precondition((try? VersionCatalog.decode(Data("{}".utf8))) == nil)
     var bad = versions.apps
     bad["BentoPower"] = "https://invalid.example/"
@@ -74,8 +75,12 @@ import Foundation
         BentoBundle.home(in: BentoBundle.homeFolders(from: utility))?.lastPathComponent
           == "Bento Launcher.app")
     }
-    precondition(BentoItem.power.installed(in: root, extra: [parent]) == nil)
-    for installed in BentoItem.allCases where installed != .power {
+    precondition(BentoItem.power.installed(in: root, extra: [parent]) != nil)
+    let dashboard = Launcher(directory: parent)
+    precondition(dashboard.icons.isEmpty, "Background launch should defer icons")
+    dashboard.refresh()
+    precondition(dashboard.icons.count == 5)
+    for installed in BentoItem.allCases {
       guard let path = installed.sibling(in: parent), installed.isIntact(at: path) else {
         print("FAIL — could not verify", installed.rawValue)
         exit(1)

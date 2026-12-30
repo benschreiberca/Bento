@@ -1,4 +1,5 @@
 """Verify every shipped Mach-O, including command-line helpers, before running it."""
+import json
 import plistlib
 import subprocess
 import sys
@@ -12,7 +13,7 @@ with (contents / "Info.plist").open("rb") as fp:
 assert info.get("LSRequiresNativeExecution") is True, "BentoPower must require native execution"
 assert info["CFBundleIdentifier"] == "local.bento.BentoPower"
 assert info["CFBundleExecutable"] == "BentoPower"
-assert info["CFBundleShortVersionString"] == "0.5.2"
+assert info["CFBundleShortVersionString"] == json.loads(Path("BentoVersions.json").read_text())["BentoPower"]
 assert info["LSMinimumSystemVersion"] == "12.0"
 found = set()
 for path in contents.rglob("*"):

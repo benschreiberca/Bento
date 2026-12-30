@@ -21,7 +21,7 @@ import SwiftUI
   private var review = UUID()
   let directory: URL
   let launcherVersion: String?
-  private static let cacheKey = "BentoPreviewCatalogV1"
+  private static let cacheKey = "BentoReleaseCatalogV1"
   var updates: Int {
     let names = versions.map { ($0.key.rawValue, $0.value) } + [("Bento", launcherVersion ?? "")]
     return names.filter { name, version in
@@ -74,26 +74,30 @@ import SwiftUI
       catalog = previous
       checked = date
     }
-    refresh()
+    refresh(loadIcons: false, probeAccess: false)
   }
 
-  func refresh() {
-    urls = [:]
-    icons = [:]
-    versions = [:]
+  func refresh(loadIcons: Bool = true, probeAccess: Bool = true) {
+    var installed: [BentoItem: URL] = [:]
+    var releases: [BentoItem: String] = [:]
+    var artwork: [BentoItem: NSImage] = [:]
     for item in BentoItem.allCases {
       guard let url = item.installed(in: directory) else { continue }
-      urls[item] = url
-      versions[item] = BentoBundle.version(at: url)
-      if let image = NSImage(
-        contentsOf: url.appendingPathComponent("Contents/Resources/" + item.rawValue + ".icns"))
-      {
-        icons[item] = image
+      installed[item] = url
+      releases[item] = BentoBundle.version(at: url)
+      guard loadIcons else { continue }
+      if urls[item] == url, versions[item] == releases[item], let existing = icons[item] {
+        artwork[item] = existing
       } else {
-        icons[item] = NSWorkspace.shared.icon(forFile: url.path)
+        artwork[item] = NSImage(
+          contentsOf: url.appendingPathComponent("Contents/Resources/" + item.rawValue + ".icns"))
+          ?? NSWorkspace.shared.icon(forFile: url.path)
       }
     }
-    updateRunning()
+    if urls != installed { urls = installed }
+    if versions != releases { versions = releases }
+    if loadIcons && icons != artwork { icons = artwork }
+    updateRunning(probeAccess: probeAccess)
   }
   // Older releases have no management listener. Probe only the session socket and
   // authenticate the live peer. No MCP tool or user data is requested.
@@ -112,7 +116,7 @@ import SwiftUI
     return true
   }
 
-  func updateRunning() {
+  func updateRunning(probeAccess: Bool = true) {
     var local = Set<BentoItem>()
     var outside = Set<BentoItem>()
     var otherURLs: [BentoItem: [URL]] = [:]
@@ -128,8 +132,10 @@ import SwiftUI
         }
       }
     }
-    running = local
-    otherCopies = outside
+    if running != local { running = local }
+    if otherCopies != outside { otherCopies = outside }
+    // MCP status only needs running state. Do not spawn five panel RPCs per poll.
+    guard probeAccess else { return }
     let token = UUID()
     review = token
     for item in BentoItem.allCases {
@@ -143,7 +149,7 @@ import SwiftUI
         continue
       }
       guard let url = urls[item], local.contains(item), !outside.contains(item) else {
-        access[item] = nil
+        if access[item] != nil { access[item] = nil }
         continue
       }
       guard !changing.contains(item) else { continue }
@@ -151,7 +157,7 @@ import SwiftUI
         let answer = await Task.detached {
           LauncherAccess.request(.status, app: url, name: item.rawValue)
         }.value
-        if review == token, !changing.contains(item) { access[item] = answer }
+        if review == token, !changing.contains(item), access[item] != answer { access[item] = answer }
       }
     }
   }
@@ -223,6 +229,7 @@ import SwiftUI
       let config = NSWorkspace.OpenConfiguration()
       config.activates = false
       config.hides = true
+      config.arguments = [UtilityHost.backgroundArgument]
       do {
         _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
       } catch { return false }
@@ -302,7 +309,7 @@ import SwiftUI
   }
   func handle(_ name: String, _ args: Object) -> Object {
     if name == "bento_status" {
-      refresh()
+      refresh(loadIcons: false, probeAccess: false)
       return [
         "utilities": BentoItem.allCases.map { item -> Object in
           [
@@ -325,6 +332,7 @@ import SwiftUI
     else {
       return ["error": "Finish the current request first."]
     }
+    NSApp.unhide(nil)
     NSApp.activate(ignoringOtherApps: true)
     NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
     pending = item
@@ -604,12 +612,7 @@ struct LauncherView: View {
         )
       }
       .background(Color(nsColor: .windowBackgroundColor))
-      .onAppear { [model, agent] in
-        agent.handler = { [weak model, weak agent] name, args in
-          guard let model, let agent, !agent.setup else { return ["error": "Launcher busy."] }
-          return model.handle(name, args)
-        }
-      }
+      .onAppear { model.refresh() }
       .onChange(of: agent.enabled) { _, enabled in if !enabled { model.pending = nil } }
       .onReceive(
         NSWorkspace.shared.notificationCenter.publisher(
@@ -645,16 +648,29 @@ struct LauncherView: View {
 }
 
 #if !SUITE_TESTS
-  final class BentoDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-  }
-  @main struct BentoApp: App {
-    @NSApplicationDelegateAdaptor(BentoDelegate.self) var delegate
-    @StateObject var model = Launcher()
-    @StateObject var agent = SuiteAgent()
-    var body: some Scene {
-      Window("Bento Launcher", id: "home") { LauncherView(model: model, agent: agent) }
-        .defaultSize(width: 940, height: 660).windowResizability(.contentMinSize)
+  @main struct BentoApp {
+    @MainActor static func main() {
+      _ = NSApplication.shared
+      let model = Launcher()
+      let agent = SuiteAgent()
+      let host = UtilityHost(title: "Bento Launcher", size: NSSize(width: 940, height: 660)) {
+        LauncherView(model: model, agent: agent)
+      }
+      host.quitOnClose = true
+      host.onStart = { [model, agent] _ in
+        agent.handler = { [weak model, weak agent] name, args in
+          guard let model, let agent, !agent.setup else { return ["error": "Launcher busy."] }
+          return model.handle(name, args)
+        }
+      }
+      host.canUnload = {
+        guard !agent.setup, model.pending == nil, model.consent == nil, model.migrate == nil,
+          model.error == nil, model.bulkChange == nil, model.changing.isEmpty,
+          model.starting.isEmpty, !model.checking else { return false }
+        model.icons.removeAll()
+        return true
+      }
+      host.run()
     }
   }
 #endif

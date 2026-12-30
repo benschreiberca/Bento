@@ -65,9 +65,10 @@ struct DashboardDemand: Equatable {
   let network: Bool
   let utilities: Bool
 
-  init(groups: [BarGroup]) {
+  init(groups: [BarGroup], selected: String? = nil) {
     let visible = groups.filter(\.visible)
-    ids = Set(visible.flatMap(\.visibleMembers).map(\.id))
+    let group = visible.first { $0.id == selected } ?? visible.first
+    ids = Set(group?.visibleMembers.map(\.id) ?? [])
     network = visible.contains { $0.widgetKind == .network }
     utilities = visible.contains { $0.widgetKind == .utilities }
   }

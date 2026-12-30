@@ -21,8 +21,10 @@ with subprocess.Popen(['.build/test-bar-bridge'],stdin=subprocess.PIPE,stdout=su
     call('edit_group',groupID=group,name='Studio',symbol='star',position=1)
     call('add_app',groupID=group,bundleID='test.synthetic')
     call('edit_app',groupID=group,bundleID='test.synthetic',visible=False)
-    call('settings',style='icons',delay=0,collapsed=True)
+    assert call('status')['autoGroup'] is True
+    call('settings',style='icons',delay=0,collapsed=True,autoGroup=False)
     current = call('status')
+    assert current['autoGroup'] is False
     assert current['groups'][0]['name']=='Studio' and current['collapsed']
     assert current['groups'][0]['members'][0]['visible'] is False
     assert 'error' in request('tools/call',dict(name='bentobar_settings',arguments={'delay':True}))

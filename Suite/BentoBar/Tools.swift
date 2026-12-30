@@ -11,9 +11,9 @@ let utilityTools: [UtilityTool] = [
     ["search": "string"], read: true),
   UtilityTool(
     "bentobar_settings",
-    "Set enabled, divider (optional spacer), collapsed (only icons left of divider), delay (0 for manual, 1–120 seconds to hide again), or style (compact, names, icons, both).",
+    "Set enabled, autoGroup (discover menu apps), divider (optional spacer), collapsed (only icons left of divider), delay (0 for manual, 1–120 seconds to hide again), or style (compact, names, icons, both).",
     [
-      "enabled": "boolean", "divider": "boolean", "collapsed": "boolean", "delay": "integer",
+      "enabled": "boolean", "autoGroup": "boolean", "divider": "boolean", "collapsed": "boolean", "delay": "integer",
       "style": "string",
     ]),
   UtilityTool(

@@ -39,6 +39,8 @@ enum PowerPage: String, CaseIterable {
   @Published var awake = false
   @Published var error: String?
   @Published var updated = Date()
+  private var sampledAt = Date.distantPast
+  private let timeFormatter = ISO8601DateFormatter()
   @Published var loading = false
   @Published var clearPrompt = false
   let hold = IdleHold()
@@ -79,13 +81,17 @@ enum PowerPage: String, CaseIterable {
       r.estimated = false
     }
     if !r.needsService { r.condition = health.2 ?? r.condition }
-    reading = r
-    updated = now
+    sampledAt = now
+    if reading != r { reading = r }
+    if force || !Calendar.current.isDate(updated, equalTo: now, toGranularity: .minute) {
+      updated = now
+    }
     if let session { reconcile(session, now: now) }
     if let percent = r.charge, let ac = r.ac {
-      let old = history.values.last?.time
-      history.add(percent, ac, now)
-      if history.values.last?.time != old {
+      var next = history
+      next.add(percent, ac, now)
+      if next.values.last?.time != history.values.last?.time || next.values.count != history.values.count {
+        history = next
         storage.set(try? JSONEncoder().encode(history), forKey: "batteryHistory")
       }
     }
@@ -117,11 +123,14 @@ enum PowerPage: String, CaseIterable {
       ]
     }
     guard name == "bentopower_status" else { return ["error": "Unknown command"] }
-    refresh()
+    // Coalesce bursts from concurrent clients. Hardware notifications, deadlines
+    // and session safeguards always refresh independently of this cache.
+    let age = Date().timeIntervalSince(sampledAt)
+    if age < 0 || age >= 1 { refresh() }
     var data: Object = [
       "profile": profile.rawValue, "power": reading.power, "thermal": reading.thermal,
       "idleHold": awake, "chargeControl": "Managed by macOS",
-      "sampleTime": ISO8601DateFormatter().string(from: updated),
+      "sampleTime": timeFormatter.string(from: sampledAt),
     ]
     data["sessionMode"] = session?.config.mode.rawValue
     data["sessionArmed"] = session != nil
@@ -218,11 +227,6 @@ struct Dashboard: View {
         Text(model.updated, style: .time).foregroundColor(.secondary)
       }
     }.frame(minWidth: 870, minHeight: 645).background(Color(nsColor: .windowBackgroundColor))
-      .onAppear { [model, agent] in
-        agent.handler = { [weak model] name, args in
-          model?.handle(name, args) ?? ["error": "Unavailable"]
-        }
-      }
       .alert("Clear battery history?", isPresented: $model.clearPrompt) {
         Button("Clear", role: .destructive) { model.clear() }
         Button("Cancel", role: .cancel) {}

@@ -5,14 +5,21 @@ private final class FixtureWindow: ControllableWindow {
   var bounds: CGRect
   var minimum: CGFloat = 0
   var decline = false
+  var clipAtOldOrigin: CGRect?
   init(_ frame: CGRect) { bounds = frame }
   static func == (lhs: FixtureWindow, rhs: FixtureWindow) -> Bool { lhs === rhs }
   func frame() -> CGRect? { bounds }
   func writable(_ name: String) -> Bool { true }
   func move(to frame: CGRect, resize: Bool) -> Bool {
     if decline { return false }
+    let oldOrigin = bounds.origin
     bounds = frame
-    bounds.size.width = max(minimum, frame.width)
+    // AppKit caps AXSize at the space remaining at the pre-move origin.
+    if let screen = clipAtOldOrigin, resize {
+      bounds.size.width = min(frame.width, screen.maxX - oldOrigin.x)
+      bounds.size.height = min(frame.height, screen.maxY - oldOrigin.y)
+    }
+    bounds.size.width = max(minimum, bounds.width)
     return true
   }
 }
@@ -52,6 +59,44 @@ struct BentoSnapTests {
     for layout in WindowLayout.allCases {
       precondition(main.contains(layout.frame(in: main, current: straddling)))
     }
+
+    // Independent expected frames, in Accessibility coordinates, on an odd-sized display.
+    // Check the physical key as well as the label, frame and same-window Undo.
+    let bindings: [(String, Int, WindowLayout, CGRect)] = [
+      ("←", 123, .left, CGRect(x: 0, y: 25, width: 501, height: 801)),
+      ("→", 124, .right, CGRect(x: 501, y: 25, width: 500, height: 801)),
+      ("↑", 126, .top, CGRect(x: 0, y: 25, width: 1001, height: 401)),
+      ("↓", 125, .bottom, CGRect(x: 0, y: 426, width: 1001, height: 400)),
+      ("U", 32, .topLeft, CGRect(x: 0, y: 25, width: 501, height: 401)),
+      ("I", 34, .topRight, CGRect(x: 501, y: 25, width: 500, height: 401)),
+      ("J", 38, .bottomLeft, CGRect(x: 0, y: 426, width: 501, height: 400)),
+      ("K", 40, .bottomRight, CGRect(x: 501, y: 426, width: 500, height: 400)),
+      ("1", 18, .firstThird, CGRect(x: 0, y: 25, width: 334, height: 801)),
+      ("2", 19, .middleThird, CGRect(x: 334, y: 25, width: 333, height: 801)),
+      ("3", 20, .lastThird, CGRect(x: 667, y: 25, width: 334, height: 801)),
+      ("↩", 36, .maximize, main),
+      ("C", 8, .center, CGRect(x: 301, y: 276, width: 400, height: 300)),
+    ]
+    precondition(Set(bindings.map { $0.2 }) == Set(WindowLayout.allCases))
+    precondition(WindowShortcuts.defaults.count == bindings.count + 1)
+    precondition(WindowShortcuts.defaults["undo"] == "Z" && WindowShortcuts.codes["Z"] == 6)
+    precondition(WindowModifiers.controlOptionCommand.flags == 0x1900)
+    let origin = CGRect(x: 90, y: 70, width: 400, height: 300)
+    for (key, code, layout, expected) in bindings {
+      precondition(WindowShortcuts.defaults[layout.rawValue] == key)
+      precondition(WindowShortcuts.codes[key] == code)
+      let target = FixtureWindow(origin)
+      target.clipAtOldOrigin = main
+      var check = WindowSession<FixtureWindow>()
+      if let error = check.apply(layout, to: target, screens: [main]) {
+        print("FAIL", layout.title, error, target.bounds, "expected", expected)
+        exit(1)
+      }
+      precondition(target.bounds == expected, layout.title)
+      precondition(check.apply(nil, to: target, screens: [main]) == nil)
+      precondition(target.bounds == origin, "Undo " + layout.title)
+    }
+    print("PASS 13 default key mappings and frames, plus Undo after every layout")
 
     // Two windows of one app must never consume each other's undo target.
     var history = WindowHistory<Int>()

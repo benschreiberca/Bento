@@ -9,10 +9,10 @@ struct VersionCatalog {
   let apps: [String: String]
   static let source = URL(
     string:
-      "https://raw.githubusercontent.com/benschreiberca/Bento/feature/bento-power/BentoVersions.json"
+      "https://raw.githubusercontent.com/benschreiberca/Bento/main/BentoVersions.json"
   )!
   static let guide = URL(
-    string: "https://github.com/benschreiberca/Bento/blob/feature/bento-power/docs/BentoHome.md")!
+    string: "https://github.com/benschreiberca/Bento/blob/main/docs/BentoHome.md")!
 
   // Only accept numeric, non-negative release versions. Never accept launch paths or commands.
   private static func parts(_ input: String) -> [Int]? {

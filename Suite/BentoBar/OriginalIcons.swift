@@ -50,9 +50,10 @@ enum OriginalIcons {
           read(element, $0) as? String
         }.filter { !$0.isEmpty }
         if let name = labels.first, Set(labels).count == 1 { found.append((name, element)) }
-      } else if role == "AXStaticText"
-        && ["Allow in the Menu Bar", "Allow in Menu Bar"].contains(
-          read(element, kAXValueAttribute) as? String ?? "")
+      } else if (role == "AXStaticText" || role == "AXHeading")
+        && [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute].contains(where: {
+          ["Allow in the Menu Bar", "Allow in Menu Bar"].contains(read(element, $0) as? String ?? "")
+        })
       {
         correctSection = true
       } else if role != "AXToolbar" && role != "AXOutline" {

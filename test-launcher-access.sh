@@ -1,6 +1,9 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 root=$(mktemp -d /tmp/bento-panel.XXXXXX)
 export BENTO_PANEL_TEST_FOLDER="$root"
 export BENTOCLEAN_TEST_SOCKET="$root/BentoBar/control.sock"

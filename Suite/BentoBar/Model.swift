@@ -100,13 +100,16 @@ struct BarState: Codable, Equatable {
   var delay = 0
   var useDivider: Bool?
   var hasDivider: Bool { enabled && (useDivider == true || collapsed || delay > 0) }
-  var style = Style.icons
+  var style = Style.compact
+  var autoGroup: Bool?
+  var inboxID: String?
+  var excluded: Set<String>?
   var groups: [BarGroup] = []
   var visibleGroups: [BarGroup] { enabled ? groups.filter(\.visible) : [] }
   var separateMenus: [BarGroup] { style == .compact ? [] : visibleGroups }
 
   // Never start with an expanded spacer that might cover the new group menus.
-  enum CodingKeys: String, CodingKey { case enabled, delay, style, groups, useDivider }
+  enum CodingKeys: String, CodingKey { case enabled, delay, style, groups, useDivider, autoGroup, inboxID, excluded }
 }
 
 @MainActor final class BarModel: ObservableObject {
@@ -119,6 +122,8 @@ struct BarState: Codable, Equatable {
   @Published var notice: String?
   @Published var running: Set<String> = []
   private var observations = Set<AnyCancellable>()
+  private var watcher: AnyCancellable?
+  private var discovery: Task<Void, Never>?
   var changed: (() -> Void)?
   private var autoHide: Task<Void, Never>?
 
@@ -141,16 +146,65 @@ struct BarState: Codable, Equatable {
     ] {
       center.publisher(for: event).receive(on: RunLoop.main).sink { [weak self] _ in
         self?.refreshRunning()
+        self?.scheduleDiscovery(delay: 1)
       }.store(in: &observations)
     }
     refreshRunning()
+    scheduleDiscovery()
+  }
+
+  func scheduleDiscovery(delay: Double = 0) {
+    discovery?.cancel()
+    guard state.enabled && state.autoGrouping else {
+      watcher = nil
+      return
+    }
+    discovery = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+      guard let self, !Task.isCancelled else { return }
+      self.watcher = MenuDiscovery.watch { [weak self] in self?.scheduleDiscovery(delay: 0.7) }
+      self.refreshRunning()
+      let active = self.running
+      let known = Set(self.apps.map(\.id))
+      let newlyInstalled = NSWorkspace.shared.runningApplications.compactMap { process -> BarApp? in
+        guard let id = process.bundleIdentifier, !known.contains(id), MenuDiscovery.eligible(id),
+          let url = process.bundleURL, url.pathExtension == "app",
+          !url.path.contains(".app/Contents/"), process.activationPolicy != .prohibited,
+          Bundle(url: url)?.bundleIdentifier == id
+        else { return nil }
+        return BarApp(id: id, name: url.deletingPathExtension().lastPathComponent, url: url)
+      }
+      let candidates = active.intersection(known.union(newlyInstalled.map(\.id)))
+      let matches = await Task.detached(priority: .utility) { MenuDiscovery.matches(candidates) }.value
+      guard !Task.isCancelled else { return }
+      for app in newlyInstalled where matches.contains(app.id) && self.app(app.id) == nil {
+        self.apps.append(app)
+      }
+      self.capture(matches)
+      // An app may publish its first item well after its launch notification,
+      // especially before MenuBarAgent has created the positions file.
+      if self.watcher == nil && delay < 5 { self.scheduleDiscovery(delay: 8) }
+    }
+  }
+
+  func capture(_ ids: Set<String>) {
+    var next = state
+    next.include(apps.filter { ids.contains($0.id) && MenuDiscovery.eligible($0.id) }.map(\.id))
+    if next != state { save(next) }
+  }
+
+  private func save(_ next: BarState) {
+    state = next
+    if let defaults, let data = try? JSONEncoder().encode(next) {
+      defaults.set(data, forKey: Self.key)
+    }
+    changed?()
   }
 
   func refreshRunning() {
     let active = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
     if running != active {
       running = active
-      changed?()
     }
   }
 
@@ -211,7 +265,7 @@ struct BarState: Codable, Equatable {
       ]
     }
     return [
-      "enabled": state.enabled, "divider": state.hasDivider, "collapsed": state.collapsed,
+      "enabled": state.enabled, "autoGroup": state.autoGrouping, "divider": state.hasDivider, "collapsed": state.collapsed,
       "delay": state.delay,
       "style": state.style.rawValue, "groups": groups, "symbols": BarGroup.symbols,
     ]
@@ -260,6 +314,7 @@ struct BarState: Codable, Equatable {
       ]
     case "bentobar_settings":
       guard !args.isEmpty else { return ["error": "Choose at least one setting."] }
+      if let value = args["autoGroup"] as? Bool { next.autoGroup = value }
       if let value = args["enabled"] as? Bool {
         next.enabled = value
         if !value { next.collapsed = false }
@@ -303,8 +358,14 @@ struct BarState: Codable, Equatable {
       else { return ["error": "Group not found."] }
       var group = next.groups[index]
       let bundleID = args["bundleID"] as? String ?? ""
+      let isInbox = index == next.inbox
+      if isInbox { next.inboxID = id }
       switch name {
       case "bentobar_delete_group":
+        if isInbox {
+          next.inboxID = nil
+          next.autoGroup = false
+        }
         next.groups.remove(at: index)
       case "bentobar_edit_group":
         guard args.count > 1 else { return ["error": "Choose a group setting."] }
@@ -345,6 +406,7 @@ struct BarState: Codable, Equatable {
         guard !group.members.contains(where: { $0.id == bundleID }) else {
           return ["error": "This shortcut is already in the group."]
         }
+        next.excluded?.remove(bundleID)
         next.groups[index].members.append(BarMember(id: bundleID))
       case "bentobar_edit_app", "bentobar_remove_app":
         guard let i = group.members.firstIndex(where: { $0.id == bundleID }) else {
@@ -362,19 +424,21 @@ struct BarState: Codable, Equatable {
             return ["error": "Invalid shortcut position."]
           }
           next.groups[index].members.insert(member, at: position - 1)
+        } else {
+          next.excluded = (next.excluded ?? []).union([bundleID])
         }
       default: return ["error": "Unknown action."]
       }
     }
-    if next.separateMenus.count > state.separateMenus.count { next.collapsed = false }
+    if next.separateMenus.count > state.separateMenus.count && args["collapsed"] == nil {
+      next.collapsed = false
+    }
     let resetTimer =
       next.delay != state.delay || next.enabled != state.enabled
       || next.collapsed != state.collapsed || args["collapsed"] != nil
-    state = next
-    if let defaults, let data = try? JSONEncoder().encode(next) {
-      defaults.set(data, forKey: Self.key)
-    }
-    changed?()
+    let refresh = state.autoGrouping != next.autoGrouping || state.enabled != next.enabled
+    save(next)
+    if refresh && !observations.isEmpty { scheduleDiscovery() }
     if resetTimer { scheduleHide() }
     return result
   }

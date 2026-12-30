@@ -1,41 +1,49 @@
 import SwiftUI
 
+// Vector layers avoid creating a separate Canvas surface for each 24-point chart.
+private struct SparklinePath: Shape {
+  let samples: [Double]
+  let ceiling: Double?
+  let area: Bool
+  func path(in rect: CGRect) -> Path {
+    var stroke = Path()
+    guard !samples.isEmpty else { return stroke }
+    let peak = max(1, ceiling ?? samples.max() ?? 1)
+    let interval = rect.width / CGFloat(max(1, samples.count - 1))
+    let base = rect.height - 2
+    for (i, value) in samples.enumerated() {
+      let x = rect.width - CGFloat(samples.count - 1 - i) * interval
+      let y = base - (base - 1) * min(1, value / peak)
+      if i == 0 {
+        stroke.move(to: .init(x: x, y: y))
+      } else {
+        stroke.addLine(to: .init(x: x, y: y))
+      }
+    }
+    if area {
+      stroke.addLine(to: .init(x: rect.width, y: rect.height))
+      stroke.addLine(
+        to: .init(x: rect.width - CGFloat(samples.count - 1) * interval, y: rect.height))
+      stroke.closeSubpath()
+    }
+    return stroke
+  }
+}
 private struct Sparkline: View {
   let samples: [Double]
   var ceiling: Double? = nil
   var body: some View {
-    Canvas { context, size in
-      guard !samples.isEmpty else { return }
-      let peak = max(1, ceiling ?? samples.max() ?? 1)
-      let interval = size.width / CGFloat(max(1, samples.count - 1))
-      let base = size.height - 2
-      var stroke = Path()
-      for (i, value) in samples.enumerated() {
-        let x = size.width - CGFloat(samples.count - 1 - i) * interval
-        let y = base - (base - 1) * min(1, value / peak)
-        if i == 0 {
-          stroke.move(to: .init(x: x, y: y))
-        } else {
-          stroke.addLine(to: .init(x: x, y: y))
-        }
-      }
-      if let last = stroke.currentPoint {
-        var area = stroke
-        area.addLine(to: .init(x: size.width, y: size.height))
-        area.addLine(
-          to: .init(x: size.width - CGFloat(samples.count - 1) * interval, y: size.height))
-        area.closeSubpath()
-        context.fill(
-          area,
-          with: .linearGradient(
-            Gradient(colors: [.white.opacity(0.32), .white.opacity(0.02)]), startPoint: .zero,
-            endPoint: .init(x: 0, y: size.height)))
-        context.stroke(
-          stroke, with: .color(.white.opacity(0.95)),
-          style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-        context.fill(
-          Path(ellipseIn: CGRect(x: last.x - 3, y: last.y - 2, width: 4, height: 4)),
-          with: .color(.white))
+    ZStack(alignment: .topTrailing) {
+      SparklinePath(samples: samples, ceiling: ceiling, area: true).fill(
+        LinearGradient(
+          colors: [.white.opacity(0.32), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom)
+      )
+      SparklinePath(samples: samples, ceiling: ceiling, area: false).stroke(
+        .white.opacity(0.95), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+      if let last = samples.last {
+        let peak = max(1, ceiling ?? samples.max() ?? 1)
+        Circle().fill(.white).frame(width: 4, height: 4).offset(
+          x: 1, y: 20 - 21 * min(1, last / peak))
       }
     }.frame(height: 24).accessibilityHidden(true)
   }
@@ -43,8 +51,10 @@ private struct Sparkline: View {
 
 private struct AppFacts {
   let version: String?
+  let url: URL
   let icon: NSImage
   init(_ app: BarApp) {
+    url = app.url
     version = BentoBundle.version(at: app.url)
     icon = NSWorkspace.shared.icon(forFile: app.url.path)
   }
@@ -77,7 +87,7 @@ struct BarWidget: View {
   }
 
   var body: some View {
-    let demand = DashboardDemand(groups: groups)
+    let demand = DashboardDemand(groups: groups, selected: group?.id)
     VStack(spacing: 15) {
       if let group {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -155,16 +165,20 @@ struct BarWidget: View {
     }
     .padding(18).frame(width: layout.size.width, height: layout.size.height)
     .background(Color(nsColor: .windowBackgroundColor))
-    .task(id: model.apps.map(\.url)) {
-      facts = [:]
-      for app in model.apps where demand.ids.contains(app.id) { facts[app.id] = AppFacts(app) }
+    .task(id: demand.ids) {
+      await metrics.watchApps(demand.ids)
     }
-    .onChange(of: demand.ids) { _, ids in
-      for app in model.apps where ids.contains(app.id) && facts[app.id] == nil {
-        facts[app.id] = AppFacts(app)
+    .task(id: [demand.network, demand.utilities]) { await metrics.watch(demand) }
+    .task(id: ArtworkKey(selection: group?.id, running: model.running,
+                         groups: groups, apps: model.apps.map(\.url))) {
+      let urls = artworkURLs(demand)
+      var next = [String: AppFacts]()
+      for (id, url) in urls {
+        guard let app = model.app(id) else { continue }
+        next[id] = facts[id]?.url == url ? facts[id] : AppFacts(app)
       }
+      facts = next
     }
-    .task(id: demand) { await metrics.watch(demand) }
     .onChange(of: group?.id) { _, _ in
       copied = false
       search = ""
@@ -172,6 +186,26 @@ struct BarWidget: View {
       hovered = nil
     }
     .onExitCommand { if search.isEmpty { close() } else { search = "" } }
+  }
+
+  private struct ArtworkKey: Equatable {
+    var selection: String?
+    var running: Set<String>
+    var groups: [BarGroup]
+    var apps: [URL]
+  }
+
+  // Only the focused group and up to three preview icons per card are visible.
+  private func artworkURLs(_ demand: DashboardDemand) -> [String: URL] {
+    var ids = demand.ids
+    if layout.cardHeight > 70 {
+      for item in groups where item.widgetKind == .apps {
+        let members = item.visibleMembers
+        let active = members.filter { model.running.contains($0.id) }
+        ids.formUnion((active.isEmpty ? members : active).prefix(3).map(\.id))
+      }
+    }
+    return Dictionary(uniqueKeysWithValues: ids.compactMap { id in model.app(id).map { (id, $0.url) } })
   }
 
   private var closeButton: some View {
@@ -439,7 +473,7 @@ struct BarWidget: View {
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func icon(_ app: BarApp, _ size: CGFloat) -> some View {
-    Image(nsImage: facts[app.id]?.icon ?? NSWorkspace.shared.icon(forFile: app.url.path))
+    (facts[app.id].map { Image(nsImage: $0.icon) } ?? Image(systemName: "app"))
       .resizable().frame(
         width: size, height: size)
   }

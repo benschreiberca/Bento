@@ -25,8 +25,18 @@ extension PowerModel {
       NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
     ] {
       NSWorkspace.shared.notificationCenter.publisher(for: name)
-        .receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh() }.store(
-          in: &observations)
+        .receive(on: RunLoop.main).sink { [weak self] _ in
+          guard let self else { return }
+          switch name {
+          case NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+               NSWorkspace.didActivateApplicationNotification:
+            guard self.session?.config.watchesApp == true else { return }
+          case NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification:
+            guard self.session?.config.trigger == .drive else { return }
+          default: break
+          }
+          self.refresh()
+        }.store(in: &observations)
     }
     for name in [
       NSApplication.didChangeScreenParametersNotification,
@@ -152,7 +162,7 @@ extension PowerModel {
       return
     }
     if awake != hold.active { awake = hold.active }
-    error = nil
+    if error != nil { error = nil }
   }
   var sessionStatus: String {
     guard let current = session else { return "No active session" }

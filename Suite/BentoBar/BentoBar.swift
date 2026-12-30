@@ -1,29 +1,23 @@
 import SwiftUI
 
 #if !SUITE_TESTS
-  @main struct BentoBarApp: App {
-    @NSApplicationDelegateAdaptor(BarDelegate.self) private var delegate
-    @StateObject private var model = BarModel(defaults: .standard)
-    @StateObject private var agent = SuiteAgent()
-    @StateObject private var menus = BarMenus()
-
-    var body: some Scene {
-      Window("BentoBar", id: "bentobar") {
-        BarView(model: model, agent: agent, menus: menus)
+  @main struct BentoBarApp {
+    @MainActor static func main() {
+      _ = NSApplication.shared
+      let model = BarModel(apps: BarApp.installed(), defaults: .standard)
+      let agent = SuiteAgent()
+      let menus = BarMenus()
+      let host = UtilityHost(title: "BentoBar", size: NSSize(width: 1100, height: 650)) {
+        BarView(model: model, agent: agent)
       }
-      .defaultSize(width: 1100, height: 650)
-      .commands {
-        CommandMenu("Menu Bar") {
-          Button(model.state.collapsed ? "Show Hidden Icons" : "Hide Icons Left of Divider") {
-            model.perform("settings", ["collapsed": !model.state.collapsed])
-          }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!model.state.hasDivider)
+      host.onStart = { [model] host in
+        agent.handler = { [weak model] name, args in
+          model?.handle(name, args) ?? ["error": "Unavailable"]
         }
+        menus.connect(model) { [weak host] in host?.present() }
       }
+      host.run()
     }
-  }
-
-  private final class BarDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   }
 #endif
 
@@ -50,10 +44,8 @@ private final class BarEditor: ObservableObject {
 }
 
 struct BarView: View {
-  @Environment(\.openWindow) private var openWindow
   @ObservedObject var model: BarModel
   @ObservedObject var agent: SuiteAgent
-  var menus: BarMenus? = nil
   @StateObject private var edit = BarEditor()
   private var state: BarState { model.state }
   private var current: BarGroup? {
@@ -107,16 +99,7 @@ struct BarView: View {
       minWidth: min(1000, (NSScreen.main?.visibleFrame.width ?? 1100) - 40),
       minHeight: SuiteStyle.minimumWindow.height
     )
-    .onAppear { [model] in
-      agent.handler = { [weak model] name, args in
-        model?.handle(name, args) ?? ["error": "Unavailable"]
-      }
-      menus?.connect(model) { [openWindow] in
-        openWindow(id: "bentobar")
-        NSApp.activate(ignoringOtherApps: true)
-      }
-    }
-    .task { if menus != nil { await refreshApps() } }
+    .task { await refreshApps() }
     .sheet(item: $edit.sheet, onDismiss: { model.notice = nil }) { sheet in
       switch sheet {
       case .name(let group): nameDialog(group)
@@ -148,6 +131,7 @@ struct BarView: View {
     let apps = await Task.detached(priority: .utility) { BarApp.installed() }.value
     guard !Task.isCancelled else { return }
     model.apps = apps
+    model.scheduleDiscovery()
     model.changed?()
   }
 
@@ -284,11 +268,8 @@ struct BarView: View {
             model.widgetSelection = current?.id
             edit.preview = "control"
           } label: {
-            Image(
-              nsImage: BentoMark.menu(
-                state.collapsed ? "chevron.left" : "line.3.horizontal.decrease", title: "BentoBar")
-            ).renderingMode(.template)
-              .font(.system(size: 16, weight: .semibold)).padding(.horizontal, 5).frame(height: 26)
+            Image(nsImage: BarStatusIcon.image(collapsed: state.collapsed))
+              .renderingMode(.original).padding(.horizontal, 5).frame(height: 26)
           }.help("BentoBar widget").accessibilityLabel("BentoBar widget")
             .popover(isPresented: previewBinding("control")) { widget }
           Divider().frame(height: 16).overlay(.white.opacity(0.4))
@@ -304,10 +285,15 @@ struct BarView: View {
               .plain
             ).bold()
           } else {
-            Text(
-              state.style == .compact
-                ? "Click the BentoBar icon above to try your live widget."
-                : "Click a group above to try its widget. Choose a group on the left to edit it.")
+            Toggle("Auto-group menu apps", isOn: Binding(
+              get: { state.autoGrouping },
+              set: { model.perform("settings", ["autoGroup": $0]) }
+            )).toggleStyle(.switch).controlSize(.small)
+              .help("Add newly detected menu apps to Menu Bar. Removed apps stay out.")
+            Spacer()
+            Button("Manage original icons…") {
+              NSWorkspace.shared.open(OriginalIcons.settings)
+            }.buttonStyle(.plain).underline()
           }
         }.font(.callout.weight(.medium)).padding(.horizontal, 3)
       }.padding(14).foregroundStyle(.white)

@@ -1,6 +1,9 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 mkdir -p .build
 swiftc -parse-as-library -D BRIDGE -D TESTING AgentTransport.swift -o .build/mcp-test
 python3 test_mcp.py

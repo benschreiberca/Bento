@@ -37,7 +37,7 @@ import Combine
   func start() {
     refresh()
     guard monitor == nil else { return }
-    monitor = Timer.publish(every: 3, on: .main, in: .common).autoconnect().sink { [weak self] _ in
+    monitor = Timer.publish(every: 3, tolerance: 0.3, on: .main, in: .common).autoconnect().sink { [weak self] _ in
       self?.refresh()
     }
   }

@@ -2,6 +2,14 @@
 
 BentoBar runs independently. Closing its window leaves the menu control available. Quit BentoBar to remove its menu items and end its MCP session.
 
+## Automatic grouping
+
+New installations start with **One menu** and **Auto-group menu apps** on. BentoBar checks running apps at launch, on app changes and when you open the dashboard. It watches for changes to the local menu positions file and checks standard status item preferences. These are clues to menu ownership, so hidden or former menu apps can appear and some helpers may be missed. BentoBar skips Apple and Bento controls and keeps your existing groups, order and pins.
+
+New shortcuts go into **Menu Bar** unless the app already belongs to a group. Renaming the group keeps it connected. Removing a shortcut keeps it out of automatic grouping until you add it back. Deleting the automatic group turns off discovery. Turn it on again in the preview or with the `autoGroup` setting in `bentobar_settings`.
+
+Grouping creates shortcuts. macOS separately controls the original icons. **Manage original icons…** opens the system controls for hiding or restoring them.
+
 ## Make a dropdown
 
 1. Click **New Group**, give it a short name and use **Add Apps** to choose its contents. Select a group in the sidebar to edit it. Each group shows how many of its visible apps are running.
@@ -12,7 +20,7 @@ BentoBar runs independently. Closing its window leaves the menu control availabl
 
 ## Customize a dashboard
 
-Click a group icon or the main BentoBar symbol. Right-click for the classic menu. The dashboard shows up to seven group cards across and wraps more groups onto new rows. Each card shows a running count plus app icons, CPU use or download speed. Smaller screens and large collections use more compact cards. Click a card to focus its dashboard and app list while the other cards stay visible.
+Look for the mint and violet tiles beside two sliders on a coral panel. A left chevron replaces the sliders when the divider is collapsed. Click a group icon or the main BentoBar symbol. Right-click for the classic menu. The dashboard shows up to seven group cards across and wraps more groups onto new rows. Each card shows a running count plus app icons, CPU use or download speed. Smaller screens and large collections use more compact cards. Click a card to focus its dashboard and app list while the other cards stay visible.
 
 The focused list shows each app’s installed version, running state, uptime and main process memory where available. A dash means the reading is unavailable. Uptime measures time since launch, including sleep. Memory is the main process’s resident size and excludes helper processes. Group totals include only measured members and can include shared pages, so they can differ from Activity Monitor. An app in multiple groups appears in each of those groups.
 
@@ -26,7 +34,7 @@ Use the sliders beside search or the editor’s **Widget** picker to choose a da
 | CPU & storage | Mac-wide CPU usage and available space on the volume containing the home folder. | Open Storage Settings or copy the latest readings. |
 | App activity | Total main process memory and the three largest measured apps in the group. | Filter to running apps and use each app’s action menu. |
 
-Automatic mode recognizes Network, Network Monitoring, Network Monitors, Utilities, System Stats and System by name. Other groups default to App activity. While the panel is open, visible Network and Utilities groups share one sampling loop. CPU and traffic update every second, app details every three seconds and storage every 15 seconds. Switching groups keeps the last 30 graph readings. Closing the panel stops sampling. Readings stay in memory and are never sent to MCP clients. Copying replaces the current clipboard contents.
+Automatic mode recognizes Network, Network Monitoring, Network Monitors, Utilities, System Stats and System by name. Other groups default to App activity. While the panel is open, visible Network and Utilities groups share one sampling loop. CPU and traffic update every second, app details every three seconds and storage every 15 seconds. Switching groups keeps the last 30 graph readings. The charts use lightweight vector paths. Closing the panel stops sampling and releases the chart views. Readings stay in memory and are never sent to MCP clients. Copying replaces the current clipboard contents.
 
 ## Hide duplicate icons
 

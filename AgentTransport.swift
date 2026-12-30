@@ -36,10 +36,13 @@ enum Channel {
       p.withMemoryRebound(to: sockaddr.self, capacity: 1) { op($0, socklen_t(length)) }
     }
   }
+  static let frameLimit = 4 * 1024 * 1024
+
   static func configure(_ fd: Int32) -> Bool {
     var uid: uid_t = 0
     var gid: gid_t = 0
     guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { return false }
+    guard fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 else { return false }
     var one: Int32 = 1
     var timeout = timeval(tv_sec: 5, tv_usec: 0)
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout.size(ofValue: one)))
@@ -51,10 +54,13 @@ enum Channel {
   static func receive(_ fd: Int32) -> Object? {
     var data = Data()
     var buffer = [UInt8](repeating: 0, count: 16384)
-    while data.count < 4 * 1024 * 1024 {
+    let deadline = DispatchTime.now() + .seconds(5)
+    while DispatchTime.now() < deadline && data.count <= frameLimit {
       let n = Darwin.read(fd, &buffer, buffer.count)
+      if n < 0 && errno == EINTR { continue }
       guard n > 0 else { return nil }
       if let end = buffer[..<n].firstIndex(of: 10) {
+        guard data.count + end <= frameLimit else { return nil }
         data.append(contentsOf: buffer[..<end])
         return (try? JSONSerialization.jsonObject(with: data)) as? Object
       }
@@ -71,6 +77,7 @@ enum Channel {
       var offset = 0
       while offset < p.count {
         let n = Darwin.write(fd, p.baseAddress!.advanced(by: offset), p.count - offset)
+        if n < 0 && errno == EINTR { continue }
         guard n > 0 else { return false }
         offset += n
       }
@@ -92,17 +99,7 @@ enum Channel {
   @main struct Bridge {
     #if SUITE_AGENT
     static let tools = utilityTools.map(\.schema)
-    #if BENTOPOWER
-    static let version = "0.5.2"
-    #elseif BENTOBAR
-    static let version = "2.2.2"
-    #elseif LAUNCHER
-    static let version = "2.2.1"
     #else
-    static let version = "2.2.0"
-    #endif
-    #else
-    static let version = "2.2.0"
     static func tool(
       _ suffix: String, _ description: String, _ fields: [String: String] = [:],
       required: [String] = [], read: Bool = false
@@ -152,10 +149,51 @@ enum Channel {
       ),
     ]
     #endif
+    // The helper and the app share a signed bundle and a single version source.
+    static let version: String = {
+      guard let executable = Bundle.main.executableURL else { return "development" }
+      let plist = executable.resolvingSymlinksInPath().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Info.plist")
+      guard let data = try? Data(contentsOf: plist),
+        let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? Object
+      else { return "development" }
+      return info["CFBundleShortVersionString"] as? String ?? "development"
+    }()
     static func main() {
-      while let line = readLine() {
+      // Keep at most one bounded frame. Drain oversized lines to the next newline
+      // so a bad request cannot desynchronize the rest of the stdio session.
+      var bytes = [UInt8](repeating: 0, count: 16384)
+      var frame = Data()
+      var overflow = false
+      while true {
+        let count = Darwin.read(STDIN_FILENO, &bytes, bytes.count)
+        if count < 0 && errno == EINTR { continue }
+        guard count > 0 else {
+          if overflow || !frame.isEmpty { respond(frame, overflow: overflow) }
+          return
+        }
+        var start = 0
+        while start < count {
+          let end = bytes[start..<count].firstIndex(of: 10) ?? count
+          if frame.count + end - start > Channel.frameLimit { overflow = true }
+          if !overflow { frame.append(contentsOf: bytes[start..<end]) }
+          if end < count {
+            respond(frame, overflow: overflow)
+            frame = Data()
+            overflow = false
+          }
+          start = end + 1
+        }
+      }
+    }
+    static func respond(_ frame: Data, overflow: Bool) {
         autoreleasepool {
-          guard let request = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? Object
+          if overflow {
+            Channel.send(1, ["jsonrpc": "2.0", "id": NSNull(),
+              "error": ["code": -32600, "message": "Request exceeds 4 MiB"]])
+            return
+          }
+          guard let request = (try? JSONSerialization.jsonObject(with: frame)) as? Object
           else {
             Channel.send(
               1,
@@ -212,14 +250,16 @@ enum Channel {
           }
           Channel.send(1, answer)
         }
-      }
     }
   }
 #else
   // MCP and the launcher panel use separate local sockets and separate handlers.
   final class AgentListener {
     private var source: DispatchSourceRead?
-    private let queue = DispatchQueue(label: "bentoclean.agent", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "bento.accept", qos: .userInitiated)
+    private let workers = DispatchQueue(label: "bento.client", qos: .userInitiated,
+                                        attributes: .concurrent, autoreleaseFrequency: .workItem)
+    private let slots = DispatchSemaphore(value: 16)
     private let path: String
     init(path: String = Channel.path) { self.path = path }
     func start(authorize: @escaping (Int32) -> Bool = { _ in true }, _ handler: @escaping (Object) -> Object) -> Bool {
@@ -245,20 +285,29 @@ enum Channel {
       let fd = socket(AF_UNIX, SOCK_STREAM, 0)
       guard fd >= 0 else { return false }
       guard Channel.address(path: path, { Darwin.bind(fd, $0, $1) }) == 0, chmod(path, 0o600) == 0,
-        listen(fd, 6) == 0
+        listen(fd, 32) == 0
       else {
         close(fd)
         return false
       }
-      _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+      guard fcntl(fd, F_SETFD, FD_CLOEXEC) == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else {
+        close(fd)
+        unlink(path)
+        return false
+      }
       let reader = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-      reader.setEventHandler {
+      // A stalled client must not monopolize the listener. Keep a hard bound
+      // across restarts. The application still serializes mutations on MainActor.
+      reader.setEventHandler { [slots, workers] in
         let peer = accept(fd, nil, nil)
         guard peer >= 0 else { return }
-        defer { close(peer) }
-        _ = fcntl(peer, F_SETFL, 0)
-        guard Channel.configure(peer), authorize(peer), let input = Channel.receive(peer) else { return }
-        Channel.send(peer, handler(input))
+        guard slots.wait(timeout: .now()) == .success else { close(peer); return }
+        workers.async {
+          defer { close(peer); slots.signal() }
+          guard fcntl(peer, F_SETFL, 0) == 0, Channel.configure(peer),
+            authorize(peer), let input = Channel.receive(peer) else { return }
+          Channel.send(peer, handler(input))
+        }
       }
       reader.setCancelHandler { close(fd) }
       source = reader

@@ -9,7 +9,8 @@ out=".build/power"
 app="$out/BentoPower.app"
 dst="$app/Contents"
 mkdir -p "$dst/MacOS" "$dst/Resources/Linux" "$out/BentoPower.iconset"
-cat > "$dst/Info.plist" <<'PLIST'
+version=$(plutil -extract BentoPower raw BentoVersions.json)
+cat > "$dst/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -19,8 +20,8 @@ cat > "$dst/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>local.bento.BentoPower</string>
 <key>CFBundleIconFile</key><string>BentoPower.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.5.2</string>
-<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$version</string>
 <key>LSRequiresNativeExecution</key><true/>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>

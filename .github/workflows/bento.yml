@@ -1,0 +1,52 @@
+name: Bento suite
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Six apps, MCP, installer and Homebrew
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Stamp a single suite version
+        run: python3 ci/release.py stamp "$GITHUB_RUN_NUMBER"
+      - name: Build and verify every app, bridge and installer payload
+        run: bash ci/verify.sh
+      - name: Build the same source in a disposable Homebrew tap
+        run: bash ci/brew-test.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bento-${{ github.run_id }}
+          path: .build/release/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  publish:
+    name: Publish one checked release
+    needs: verify
+    if: github.repository == 'benschreiberca/Bento' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: bento-production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: bento-${{ github.run_id }}
+          path: .build/release
+      - name: Verify checksums, publish and advance both update channels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/publish.sh

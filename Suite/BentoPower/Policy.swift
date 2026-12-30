@@ -55,7 +55,7 @@ enum Profile: String, CaseIterable {
   var allowsHold: Bool { self == .server || self == .headless || self == .desk }
 }
 
-struct Reading {
+struct Reading: Equatable {
   var charge: Int?
   var ac: Bool?
   var charging = false
