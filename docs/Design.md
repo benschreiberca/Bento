@@ -1,6 +1,14 @@
 # Utility family design
 
-Bento is the four-card launcher. The window starts at 840 × 570 pt with a 760 × 556 pt minimum. Its status strip reports launcher access only. Each app owns a separate process and its own macOS permissions. Each utility remains usable independently. A user should be able to switch tools without relearning where to find settings, permission status, or the primary action.
+Bento Launcher is the home for the suite. Its cards show the installed utilities and their individual MCP switches. Each app owns a separate process and its own macOS permissions. Each utility remains usable independently. A user should be able to switch tools without relearning where to find settings, permission status, or the primary action.
+
+## Icons
+
+![The six app icons and four menu symbols](images/bento-family.png)
+
+Keep the navy tray, mint upper tile and lavender lower tile in [the app artwork](../Icon.swift). Identify each utility with the shape and color of its right compartment. The launcher uses an open arrangement of compartments.
+
+For menu bar controls, use `BentoMark.menu` with a descriptive accessibility label. Its two stacked tiles remain recognizable in monochrome beside the tool symbol. Preserve the tiles when the symbol changes to reflect recording, power or divider state. Bento Launcher and BentoClean need no permanent menu item.
 
 ## Shared presentation
 

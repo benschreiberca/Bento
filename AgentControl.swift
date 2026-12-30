@@ -73,6 +73,7 @@
         return state
       }
       if name == "bentoclean_apps" {
+        updateRunning()
         let term = args["search"] as? String ?? ""
         let date = ISO8601DateFormatter()
         let apps: [Object] = products.filter {
@@ -100,6 +101,7 @@
         guard let id = args["bundleID"] as? String, let app = uniqueApp(id) else {
           return ["error": "No unique installed app for that bundle ID."]
         }
+        showWindow?()
         NSApp.activate(ignoringOtherApps: true)
         agentOpen = app
         return ["result": "Waiting for local confirmation. No app launched."]
@@ -117,6 +119,7 @@
         guard let id = args["bundleID"] as? String, let app = uniqueApp(id) else {
           return ["error": "No unique installed app for that bundle ID."]
         }
+        showWindow?()
         scan(app.url)
         return ["result": "Review requested. Read status for the current review ID and items."]
       case "bentoclean_select", "bentoclean_request_trash":
@@ -126,6 +129,7 @@
         if name == "bentoclean_request_trash" {
           guard !selected.isEmpty, !report.app.running, selected.isSubset(of: report.selectable())
           else { return ["error": "Quit the target and select only non-shared rows."] }
+          showWindow?()
           NSApp.activate(ignoringOtherApps: true)
           agentRequested = true
           self.request()
@@ -150,11 +154,13 @@
         }
         return ["selectedCount": selected.count]
       case "bentoclean_permissions":
+        showWindow?()
         NSApp.activate(ignoringOtherApps: true)
         showSkipped = true
         return ["result": "Permissions panel opened. Only the user can change permissions."]
       case "bentoclean_request_undo":
         guard !last.isEmpty else { return ["error": "No batch to restore."] }
+        showWindow?()
         NSApp.activate(ignoringOtherApps: true)
         agentUndo = true
         return ["result": "Waiting for the user in BentoClean. Nothing restored."]

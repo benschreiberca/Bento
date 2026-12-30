@@ -12,9 +12,24 @@ import UniformTypeIdentifiers
 
   @MainActor final class Session: ObservableObject {
     let agent = AgentListener()
+    let launcherPanel = LauncherPanel()
+    var showWindow: (() -> Void)?
+
+    func startServices() {
+      refresh()
+      checkAccess()
+      launcherPanel.listen { [weak self] command in
+        guard let self else { return false }
+        if command == .enable && !agentEnabled { setAgent(true) }
+        if command == .disable && agentEnabled { setAgent(false) }
+        return agentEnabled
+      }
+    }
     var agentEpoch = UUID()
     var reviewID = UUID()
-    @Published var agentEnabled = false
+    @Published var agentEnabled = false {
+      didSet { if oldValue != agentEnabled { LauncherAccess.notify() } }
+    }
     @Published var showAgents = false
     @Published var agentOpen: Product?
     @Published var agentUndo = false
@@ -348,6 +363,7 @@ import UniformTypeIdentifiers
     @FocusState private var searching: Bool
     var body: some View {
       VStack(spacing: 0) {
+        BentoHomeButton().padding(.horizontal, 15).padding(.top, 15)
         HStack(spacing: 7) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
           TextField("Search apps", text: $model.search).textFieldStyle(.plain).focused($searching)
@@ -618,7 +634,7 @@ import UniformTypeIdentifiers
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
       ) { _ in model.checkAccess() }
-      .onReceive(Timer.publish(every: 12, on: .main, in: .common).autoconnect()) { _ in
+      .onReceive(Timer.publish(every: 12, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in
         if NSApp.isActive && !model.busy { model.checkAccess() }
       }
     }
@@ -858,7 +874,7 @@ import UniformTypeIdentifiers
   }
 
   struct MainWindow: View {
-    @StateObject var model = Session()
+    @ObservedObject var model: Session
     var body: some View {
       VStack(spacing: 0) {
         content.disabled(model.resetting)
@@ -944,7 +960,6 @@ import UniformTypeIdentifiers
           Label("How It Works", systemImage: "questionmark.circle")
         }.help("How it works")
       }
-      .onAppear { model.refresh() }
       .onReceive(
         NSWorkspace.shared.notificationCenter.publisher(
           for: NSWorkspace.didLaunchApplicationNotification)
@@ -1018,10 +1033,38 @@ import UniformTypeIdentifiers
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
   }
   #if !INTEGRATION
-    @main struct BentoClean: App {
+    @main struct CleanEntry {
+      @MainActor static func main() {
+        guard CommandLine.arguments.contains(UtilityHost.backgroundArgument) else {
+          BentoClean.main()
+          return
+        }
+        _ = NSApplication.shared
+        let model = Session()
+        let host = UtilityHost(title: "BentoClean", size: NSSize(width: 1000, height: 710)) {
+          MainWindow(model: model)
+        }
+        host.canUnload = {
+          !model.showAgents && !model.busy && !model.confirmation && !model.agentUndo &&
+          model.agentOpen == nil && !model.showHelp && !model.askShared && !model.confirmRevoke &&
+          !model.showSkipped && !model.resetting && !model.revokeFallback && model.message == nil
+        }
+        host.quitOnClose = true
+        host.onStart = { host in
+          model.showWindow = { [weak host] in host?.present() }
+          model.startServices()
+        }
+        host.run()
+      }
+    }
+
+    struct BentoClean: App {
+      @StateObject private var model = Session()
       @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
       var body: some Scene {
-        Window("BentoClean", id: "main") { MainWindow() }.defaultSize(width: 1000, height: 710)
+        Window("BentoClean", id: "main") {
+          MainWindow(model: model).onAppear { model.startServices() }
+        }.defaultSize(width: 1000, height: 710)
       }
     }
   #endif

@@ -122,7 +122,15 @@ struct WindowSession<Target: ControllableWindow> {
       }
       return "The app declined the window change."
     }
-    let actual = target.frame()
+    var actual = target.frame()
+    // AppKit can clamp AXSize to the space remaining at the old origin.
+    // Retry once from the destination, keeping a single undo entry.
+    if resize, before.origin != after.origin, let moved = actual,
+      moved.origin == after.origin, moved.size != after.size
+    {
+      _ = target.move(to: after, resize: true)
+      actual = target.frame()
+    }
     if layout != nil && actual != before { history.save(before, for: target) }
     guard actual == after else { return "The app did not accept the exact size or position." }
     if layout == nil { history.remove(target) }

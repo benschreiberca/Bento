@@ -1,0 +1,17 @@
+# Shipping Bento as one suite
+
+[GitHub Actions](https://github.com/benschreiberca/Bento/actions/workflows/bento.yml) runs [the suite workflow](../.github/workflows/bento.yml) on every branch push and pull request. A manual run verifies a snapshot without publishing. Changes to a single utility, shared Swift code, a bridge or packaging all run the same checks. Run `bash ci/verify.sh` from a clean checkout on a Mac with full Xcode and Python 3 for the local equivalent. Commit any new files first so the source archive includes them.
+
+## From a change to a release
+
+1. Edit an app or a shared component on a branch. Push it. The read-only job stamps all six entries in [BentoVersions.json](../BentoVersions.json) with the same candidate version. The patch number advances with the workflow run number or the previous patch plus one, whichever is higher. Keep the version family in that file consistent when starting a new major or minor series.
+2. The macOS runner builds all six apps and verifies Swift tests, Linux power policy, temporary cleanup fixtures, clipboard memory, launcher authorization and MCP. The checks exercise idle clients, concurrent calls, reconnects, malformed frames and requests after revocation. Each helper reads its own enclosing app version. The launcher embeds the catalog.
+3. The installer is expanded and inspected. A fresh Homebrew tap installs the candidate source archive and runs `brew test`. The workflow retains the arm64 installer, source, catalog, rendered formula and SHA-256 manifest for 14 days. The source archive contains tracked files and the generated catalog. The build omits local logs, clipboard data and machine-specific settings.
+4. Merge to `main` to release. Only a successful push build on the original repository's main branch can enter the write-enabled job. It verifies the artifact checksums, skips superseded commits, publishes the GitHub Release and updates the catalog and [Homebrew formula](../Formula/bento-suite.rb) together in a normal fast-forward commit. The checked-in [formula template](../ci/bento-suite.rb.in) is where packaging changes belong. The generated formula pins the exact source asset and checksum. No long-lived deployment key is required.
+5. In Bento Launcher choose **Check for Updates**. For a Homebrew installation run `brew update` and `brew upgrade benschreiberca/bento/bento-suite`. Quit older copies before switching. Agent permissions still require local consent after restart. CI never controls a personal Mac or silently replaces running apps.
+
+## What to check when something breaks
+
+Open the failed run in Actions and inspect the first failed step. Failed validation leaves both update channels unchanged. If a release was uploaded before a failed metadata push, retry the job on the same commit. It checks the tag and the published checksums before reusing the formula. If main has moved on, let the newer build finish. A protected main branch that rejects automated commits requires a metadata pull request instead. Never force-push a stale version over a newer release.
+
+Use a new forward release to revert a faulty change. Preserve older release assets so existing checksums remain valid. The installer uses ad hoc app signatures and is neither Developer ID signed nor notarized. The hosted runner checks the Apple silicon package and universal Power binaries. Run `./test-power-session.sh` on a Mac connected to AC for live sleep assertions. Test Accessibility and physical shortcuts on the target Mac. CI does not grant those permissions.

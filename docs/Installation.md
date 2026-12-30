@@ -1,6 +1,6 @@
 # Installing Bento
 
-Choose one installation method. All five apps remain separate processes and share a folder. No option enables an MCP session, grants Accessibility or starts clipboard recording. Close older copies before switching installations. Finish pending BentoClean undo operations first, and save anything you want to keep from BentoClip before quitting it.
+The [2.4 delivery process](Delivery.md) packages the launcher and five utilities together. Until the first 2.4 release, Homebrew's 2.0 formula still supplies the original five apps. Choose one installation method. Close older copies before switching and finish pending BentoClean undo operations. The new BentoClip opens at login and records text locally by default unless paused. Save any needed in-memory history before leaving an older release. All MCP sessions start off.
 
 ## Upgrading from Trail 1.x
 
@@ -10,7 +10,7 @@ Finish pending undo in AppTrail and save any needed ClipTrail text before quitti
 
 ## Homebrew
 
-This repository doubles as an external tap. Homebrew compiles the pinned source release using Apple’s developer tools. Tested with Apple Silicon, macOS 27.2, Swift 6.4 and Homebrew 7. The deployment target is macOS 14. A recent Swift compiler is required.
+This repository doubles as an external tap. Homebrew compiles the pinned source release using Apple’s developer tools. Tested with Apple Silicon, macOS 27.2, Swift 6.4 and Homebrew 7. The deployment target is macOS 14. Use a recent full Xcode installation.
 
 ```sh
 brew tap benschreiberca/bento https://github.com/benschreiberca/Bento.git

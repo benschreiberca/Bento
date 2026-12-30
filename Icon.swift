@@ -16,118 +16,105 @@ func shadow(_ y: CGFloat, _ blur: CGFloat, _ a: CGFloat) {
   s.shadowColor = rgb(0x001736).withAlphaComponent(a)
   s.set()
 }
-func render() {
-  func rounded(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> NSBezierPath
-  {
+// The two left compartments form the family mark. The larger cell identifies the tool.
+func suiteIcon(_ app: String) {
+  func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> NSBezierPath {
     NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r)
   }
-  let base = rounded(100, 100, 824, 824, 191)
+  func tile(_ path: NSBezierPath, _ top: Int, _ bottom: Int) {
+    gradient(path, top, bottom)
+    NSColor.white.withAlphaComponent(0.28).setStroke()
+    path.lineWidth = 4
+    path.stroke()
+  }
+  func line(_ points: [(CGFloat, CGFloat)], _ width: CGFloat) {
+    let p = NSBezierPath()
+    for (index, xy) in points.enumerated() {
+      let pt = NSPoint(x: xy.0, y: xy.1)
+      if index == 0 { p.move(to: pt) } else { p.line(to: pt) }
+    }
+    p.lineWidth = width
+    p.lineCapStyle = .round
+    p.lineJoinStyle = .round
+    p.stroke()
+  }
+  let base = box(100, 100, 824, 824, 191)
   NSGraphicsContext.saveGraphicsState()
-  shadow(-16, 22, 0.32)
-  rgb(0x103566).setFill()
+  shadow(-14, 22, 0.32)
+  rgb(0x14203c).setFill()
   base.fill()
   NSGraphicsContext.restoreGraphicsState()
-  gradient(base, 0x2566b5, 0x0a1d46)
-  NSColor.white.withAlphaComponent(0.25).setStroke()
-  base.lineWidth = 5
-  base.stroke()
+  tile(base, 0x32426d, 0x101832)
   NSGraphicsContext.saveGraphicsState()
-  shadow(-20, 28, 0.22)
-  let tab = rounded(225, 478, 260, 244, 48)
-  rgb(0x83ffeb).setFill()
-  tab.fill()
-  gradient(rounded(225, 305, 559, 355, 52), 0x8efaea, 0x31bdbf)
+  shadow(-9, 13, 0.25)
+  tile(box(181, 535, 167, 308, 63), 0x8dffec, 0x2ad2c6)
+  tile(box(181, 181, 167, 308, 63), 0xc7bcff, 0x8878fd)
+  let cell = box(393, 181, 450, 662, 88)
+  if app == "Bento" {
+    tile(box(393, 448, 450, 395, 85), 0xffffff, 0xd6e8ff)
+    tile(box(393, 181, 450, 222, 75), 0xffdc98, 0xff9463)
+    NSGraphicsContext.restoreGraphicsState()
+    return
+  }
+  let colors: [String: (Int, Int, Int)] = [
+    "BentoClean": (0x9ae9ff, 0x46aafa, 0x102e5b),
+    "BentoSnap": (0xe1ccff, 0xad89fc, 0x382165),
+    "BentoClip": (0xffde93, 0xffa550, 0x5d301d),
+    "BentoPower": (0xb2ffda, 0x37d790, 0x083e3f),
+    "BentoBar": (0xffb6a8, 0xfd6779, 0x581d3d),
+  ]
+  guard let (a, b, ink) = colors[app] else { fatalError("Unknown app") }
+  tile(cell, a, b)
   NSGraphicsContext.restoreGraphicsState()
-  gradient(rounded(253, 350, 503, 272, 33), 0xffffff, 0xa5f2ff)
-  gradient(rounded(219, 296, 571, 268, 49), 0x47ead7, 0x0aa4ac)
-  NSGraphicsContext.saveGraphicsState()
-  shadow(-12, 14, 0.36)
-  let lens = NSBezierPath(ovalIn: NSRect(x: 340, y: 360, width: 313, height: 313))
-  let handle = NSBezierPath()
-  handle.move(to: NSPoint(x: 610, y: 404))
-  handle.line(to: NSPoint(x: 753, y: 261))
-  handle.lineWidth = 71
-  handle.lineCapStyle = .round
-  NSColor.white.setStroke()
-  handle.stroke()
-  gradient(lens, 0x1b82ad, 0x173e72)
-  lens.lineWidth = 52
-  lens.stroke()
-  NSGraphicsContext.restoreGraphicsState()
-  func star(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
+  rgb(ink).setFill()
+  rgb(ink).setStroke()
+  switch app {
+  case "BentoBar":
+    box(454, 602, 328, 88, 39).fill()
+    box(454, 469, 203, 83, 32).fill()
+    box(694, 469, 88, 83, 32).fill()
+    box(454, 339, 328, 82, 34).fill()
+  case "BentoClip":
+    let p = box(490, 339, 256, 320, 42)
+    p.lineWidth = 43
+    p.stroke()
+    box(542, 606, 152, 96, 35).fill()
+    line([(559, 522), (677, 522)], 33)
+    line([(559, 447), (636, 447)], 33)
+  case "BentoClean":
+    let spark = NSBezierPath()
+    spark.move(to: NSPoint(x: 613, y: 716))
+    spark.curve(
+      to: .init(x: 789, y: 510), controlPoint1: .init(x: 638, y: 565),
+      controlPoint2: .init(x: 651, y: 550))
+    spark.curve(
+      to: .init(x: 613, y: 305), controlPoint1: .init(x: 651, y: 474),
+      controlPoint2: .init(x: 638, y: 455))
+    spark.curve(
+      to: .init(x: 441, y: 510), controlPoint1: .init(x: 590, y: 453),
+      controlPoint2: .init(x: 572, y: 473))
+    spark.curve(
+      to: .init(x: 613, y: 716), controlPoint1: .init(x: 572, y: 552),
+      controlPoint2: .init(x: 590, y: 568))
+    spark.fill()
+    line([(734, 636), (734, 714)], 26)
+    line([(695, 675), (773, 675)], 26)
+  case "BentoPower":
     let p = NSBezierPath()
-    p.move(to: NSPoint(x: x, y: y + r))
-    for i in 0..<4 {
-      let t = CGFloat(i) * .pi / 2
-      func pt(_ dx: CGFloat, _ dy: CGFloat) -> NSPoint {
-        NSPoint(x: x + r * (dx * cos(t) + dy * sin(t)), y: y + r * (dy * cos(t) - dx * sin(t)))
-      }
-      p.curve(to: pt(1, 0), controlPoint1: pt(0.15, 0.20), controlPoint2: pt(0.20, 0.15))
+    p.move(to: .init(x: 647, y: 735))
+    for v in [(456, 478), (586, 478), (553, 290), (779, 552), (643, 552), (680, 735)] {
+      p.line(to: .init(x: CGFloat(v.0), y: CGFloat(v.1)))
     }
     p.close()
-    NSColor.white.setFill()
     p.fill()
-  }
-  star(497, 517, 89)
-  star(710, 737, 64)
-}
-// Draw the four suite icons from the same rounded tile, depth and highlight.
-func suiteIcon(_ app: String) {
-  let palette: [String: (Int, Int, Int)] = [
-    "Bento": (0x3177b5, 0x10294d, 0x71ffe4),
-    "BentoSnap": (0x7076ed, 0x302477, 0xb3eaff),
-    "BentoClip": (0x129c99, 0x074c60, 0xb5fff0),
-    "BentoBar": (0xe69247, 0x953347, 0xffdda2),
-  ]
-  guard let (top, bottom, accent) = palette[app] else { fatalError("Unknown icon") }
-  func tile(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat, _ tint: Int) {
-    let path = NSBezierPath(
-      roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r)
-    rgb(tint).setFill()
-    path.fill()
-  }
-  let base = NSBezierPath(
-    roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 191, yRadius: 191)
-  NSGraphicsContext.saveGraphicsState()
-  shadow(-16, 22, 0.32)
-  rgb(bottom).setFill()
-  base.fill()
-  NSGraphicsContext.restoreGraphicsState()
-  gradient(base, top, bottom)
-  NSColor.white.withAlphaComponent(0.24).setStroke()
-  base.lineWidth = 5
-  base.stroke()
-  NSGraphicsContext.saveGraphicsState()
-  shadow(-10, 17, 0.25)
-  switch app {
-  case "Bento":
-    // Four compartments echo the independent utilities in the launcher.
-    tile(229, 448, 312, 345, 61, 0xffffff)
-    tile(572, 448, 224, 345, 60, 0xadaaff)
-    tile(229, 230, 312, 186, 57, accent)
-    tile(572, 230, 224, 186, 57, 0xffbb83)
   case "BentoSnap":
-    tile(231, 281, 562, 462, 69, 0xffffff)
-    tile(269, 319, 210, 315, 29, 0x4447a1)
-    tile(511, 319, 244, 315, 29, 0x4447a1)
-    tile(520, 328, 226, 297, 22, accent)
-    for x in [282, 331, 380] { tile(CGFloat(x), 671, 26, 26, 13, 0x4946a6) }
-  case "BentoClip":
-    tile(288, 226, 448, 536, 65, accent)
-    tile(321, 255, 382, 466, 40, 0xffffff)
-    tile(395, 682, 234, 114, 39, 0x06656c)
-    tile(430, 717, 164, 47, 22, accent)
-    for (y, w) in [(563, 259), (477, 259), (391, 162)] {
-      tile(382, CGFloat(y), CGFloat(w), 35, 17, 0x127c80)
-    }
-  default:
-    tile(222, 562, 580, 153, 63, 0xffffff)
-    for x in [272, 372, 472] { tile(CGFloat(x), 611, 55, 55, 28, 0xba5445) }
-    tile(629, 611, 118, 55, 27, 0xba5445)
-    tile(249, 318, 224, 174, 49, accent)
-    tile(529, 318, 246, 174, 49, 0xffffff)
+    let p = box(464, 373, 308, 278, 43)
+    p.lineWidth = 43
+    p.stroke()
+    line([(617, 638), (617, 385)], 38)
+    line([(472, 568), (758, 568)], 35)
+  default: break
   }
-  NSGraphicsContext.restoreGraphicsState()
 }
 let dir = URL(fileURLWithPath: CommandLine.arguments[1])
 for n in [16, 32, 128, 256, 512] {
@@ -141,7 +128,7 @@ for n in [16, 32, 128, 256, 512] {
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)!
     let factor = CGFloat(pixels) / 1024
     NSGraphicsContext.current!.cgContext.scaleBy(x: factor, y: factor)
-    if CommandLine.arguments.count > 3 { suiteIcon(CommandLine.arguments[3]) } else { render() }
+    suiteIcon(CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "BentoClean")
     NSGraphicsContext.restoreGraphicsState()
     let name = "icon_\(n)x\(n)" + (scale == 2 ? "@2x" : "") + ".png"
     try rep.representation(using: .png, properties: [:])!.write(

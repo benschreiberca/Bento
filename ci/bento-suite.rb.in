@@ -1,0 +1,40 @@
+class BentoSuite < Formula
+  desc "Bento Launcher and five independent macOS utilities with local MCP"
+  homepage "https://github.com/benschreiberca/Bento"
+  url "@URL@"
+  version "@VERSION@"
+  sha256 "@SHA256@"
+  license "MIT"
+
+  depends_on xcode: :build
+  depends_on macos: :sonoma
+
+  def install
+    ENV["CLANG_MODULE_CACHE_PATH"] = buildpath/".build/module-cache"
+    system "/bin/zsh", "build-suite.sh"
+    libexec.install Dir[".build/Bento Suite/*.app"]
+    (bin/"bento-suite").write <<~SH
+      #!/bin/sh
+      exec /usr/bin/open "#{opt_libexec}/Bento Launcher.app" "$@"
+    SH
+  end
+
+  def caveats
+    <<~EOS
+      Run bento-suite to open Bento Launcher. Keep all six apps together.
+      Quit other copies before switching. Recheck macOS permissions after rebuilding.
+      MCP is opt-in per app. BentoClip stores text locally until you delete it.
+    EOS
+  end
+
+  test do
+    %w[Bento BentoClean BentoBar BentoClip BentoSnap BentoPower].each do |name|
+      display = (name == "Bento") ? "Bento Launcher" : name
+      app = libexec/"#{display}.app"
+      system "/usr/bin/codesign", "--verify", "--strict", "--deep", app
+      bridge = app/"Contents/MacOS/#{name.downcase}-mcp"
+      request = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+      assert_match "#{name.downcase}_status", pipe_output("'#{bridge}'", request + "\n", 0)
+    end
+  end
+end

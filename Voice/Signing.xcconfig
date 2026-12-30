@@ -1,0 +1,2 @@
+BENTO_ID = com.example.bentovoice.demo
+#include? "Local.xcconfig"

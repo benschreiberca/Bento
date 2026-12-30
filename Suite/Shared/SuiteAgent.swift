@@ -1,12 +1,29 @@
 import SwiftUI
 
 @MainActor final class SuiteAgent: ObservableObject {
-  @Published private(set) var enabled = false
+  @Published private(set) var enabled = false {
+    didSet { if oldValue != enabled { LauncherAccess.notify() } }
+  }
   @Published var failure: String?
   @Published var setup = false
   private let listener = AgentListener()
   private var generation = UUID()
-  var handler: ((String, Object) -> Object)?
+  private let panel = LauncherPanel()
+  var handler: ((String, Object) -> Object)? {
+    didSet {
+      #if !LAUNCHER && !SUITE_TESTS && !POWER_TESTS
+        panel.listen { [weak self] command in
+          guard let self else { return false }
+          switch command {
+          case .enable: self.start()
+          case .disable: self.stop()
+          case .status: break
+          }
+          return self.enabled
+        }
+      #endif
+    }
+  }
 
   func start() {
     guard !enabled else { return }
@@ -62,7 +79,7 @@ struct SuiteAgentFooter<Content: View>: View {
   }
 }
 
-private struct AgentSetup: View {
+struct AgentSetup: View {
   @ObservedObject var agent: SuiteAgent
   @Environment(\.dismiss) var dismiss
   private var executable: String {
@@ -72,8 +89,11 @@ private struct AgentSetup: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Label("\(Channel.appName) agent access", systemImage: "point.3.connected.trianglepath.dotted")
-        .font(.title2.bold())
+      Label(
+        "\(Channel.appName == "Bento" ? "Bento Launcher" : Channel.appName) agent access",
+        systemImage: "point.3.connected.trianglepath.dotted"
+      )
+      .font(.title2.bold())
       Text(
         "Add this executable as a local stdio MCP server in your client. Access lasts until you turn it off or quit this app."
       )
@@ -101,7 +121,7 @@ private struct AgentSetup: View {
         }
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button("Enable for This Session") {
+        Button(agent.enabled ? "Done" : "Enable for This Session") {
           agent.start()
           if agent.enabled { dismiss() }
         }.buttonStyle(.borderedProminent)
