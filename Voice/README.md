@@ -40,7 +40,7 @@ xcodebuild -project BentoVoice.xcodeproj -scheme 'BentoVoice Linked' -configurat
 xcodebuild -project BentoVoice.xcodeproj -scheme BentoVoice -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/BentoVoiceBuild CODE_SIGNING_ALLOWED=NO build
 ```
 
-On 28 December 2026, Xcode 27.3 built both unsigned arm64 device variants and the standard simulator target. The phone and simulator services were unavailable for launch. The local test runner compiles VoiceCore and runs its XCTest suite directly with the Xcode macOS SDK. Five tests passed. The deterministic swipe fixture scored 54 first choices and 58 top-three matches over 59 synthetic traces. The missed word was “meetings”. Geometry checks covered 20 width and height combinations. These results do not measure real gestures, speech or performance on an iPhone.
+On 28 December 2026, Xcode 27.3 built both unsigned arm64 device variants and the standard simulator target. The phone and simulator services were unavailable for launch. The test runner uses Swift Package Manager and the selected full Xcode SDK to build VoiceCore and run its XCTest suite. Five tests passed. The deterministic swipe fixture scored 54 first choices and 58 top-three matches over 59 synthetic traces. The missed word was “meetings”. Geometry checks covered 20 width and height combinations. These results do not measure real gestures, speech or performance on an iPhone.
 
 A clean iPhone 17 Pro simulator ran the generic public build on December 30; [actual interface screenshot](../docs/images/bentovoice-0.2-simulator.png). The core checks and unsigned standard, linked and simulator builds also passed again. This is not a real-device speech/gesture benchmark.
 
