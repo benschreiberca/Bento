@@ -1,11 +1,12 @@
 class BentoSuite < Formula
-  desc "Independent macOS utilities for apps, windows, clipboard and menu bar"
+  desc "Bento Launcher and five independent macOS utilities with local MCP"
   homepage "https://github.com/benschreiberca/Bento"
-  url "https://github.com/benschreiberca/Bento/archive/refs/tags/v2.0.0.tar.gz"
-  version "2.0.0"
-  sha256 "53affdd8978e4a6e4b4ff6019eadbe9071042fc773a011797c8b2e266254ba8d"
+  url "https://github.com/benschreiberca/Bento/releases/download/v2.4.9/Bento-2.4.9.tar.gz"
+  version "2.4.9"
+  sha256 "19472aff1f4d009bda4f59d4e9823a763b59fc8f5af4ace01b108424d5da95ce"
   license "MIT"
 
+  depends_on xcode: :build
   depends_on macos: :sonoma
 
   def install
@@ -14,26 +15,26 @@ class BentoSuite < Formula
     libexec.install Dir[".build/Bento Suite/*.app"]
     (bin/"bento-suite").write <<~SH
       #!/bin/sh
-      exec /usr/bin/open "#{opt_libexec}/Bento.app"
+      exec /usr/bin/open "#{opt_libexec}/Bento Launcher.app" "$@"
     SH
   end
 
   def caveats
     <<~EOS
-      Run bento-suite to open the launcher.
-      Keep all five utilities together. For Finder access, link the folder once:
-        ln -s "#{opt_libexec}" "$HOME/Applications/Bento Suite"
-      Quit other copies before using this installation. MCP is opt-in per app.
+      Run bento-suite to open Bento Launcher. Keep all six apps together.
+      Quit other copies before switching. Recheck macOS permissions after rebuilding.
+      MCP is opt-in per app. BentoClip stores text locally until you delete it.
     EOS
   end
 
   test do
-    %w[Bento BentoClean BentoBar BentoClip BentoSnap].each do |name|
-      app = libexec/"#{name}.app"
+    %w[Bento BentoClean BentoBar BentoClip BentoSnap BentoPower].each do |name|
+      display = (name == "Bento") ? "Bento Launcher" : name
+      app = libexec/"#{display}.app"
       system "/usr/bin/codesign", "--verify", "--strict", "--deep", app
       bridge = app/"Contents/MacOS/#{name.downcase}-mcp"
       request = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-      assert_match "#{name.downcase}_status", pipe_output(bridge.to_s, request + "\n", 0)
+      assert_match "#{name.downcase}_status", pipe_output("'#{bridge}'", request + "\n", 0)
     end
   end
 end
