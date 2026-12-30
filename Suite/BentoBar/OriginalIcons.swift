@@ -89,14 +89,18 @@ enum OriginalIcons {
   }
 }
 
+private final class IconReviewState: ObservableObject {
+  @Published var selected = Set<String>()
+  @Published var result = [String: String]()
+  @Published var busy = false
+  @Published var trusted = AXIsProcessTrusted()
+}
+
 struct IconReview: View {
+  @StateObject private var ui = IconReviewState()
   let group: BarGroup
   let apps: [BarApp]
   @Environment(\.dismiss) private var dismiss
-  @State private var selected = Set<String>()
-  @State private var result = [String: String]()
-  @State private var busy = false
-  @State private var trusted = AXIsProcessTrusted()
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Original icons · \(group.name)").font(.title2.bold()).lineLimit(1)
@@ -106,35 +110,35 @@ struct IconReview: View {
       Text(
         "These Mac settings persist after you quit BentoBar or remove a group. Some apps manage their icons in their own settings."
       ).foregroundStyle(.secondary)
-      if trusted {
+      if ui.trusted {
         HStack {
-          Button("Select All") { selected = Set(apps.map(\.id)) }
-          Button("Deselect All") { selected.removeAll() }
-        }.buttonStyle(.link).disabled(busy)
+          Button("Select All") { ui.selected = Set(apps.map(\.id)) }
+          Button("Deselect All") { ui.selected.removeAll() }
+        }.buttonStyle(.link).disabled(ui.busy)
       }
       List(apps) { app in
         HStack {
           Toggle(
             app.name,
             isOn: Binding(
-              get: { selected.contains(app.id) },
+              get: { ui.selected.contains(app.id) },
               set: {
-                if $0 { selected.insert(app.id) } else { selected.remove(app.id) }
+                if $0 { ui.selected.insert(app.id) } else { ui.selected.remove(app.id) }
               })
-          ).disabled(!trusted || busy)
+          ).disabled(!ui.trusted || ui.busy)
           Spacer()
-          Text(result[app.name] ?? "").font(.callout).foregroundStyle(.secondary)
+          Text(ui.result[app.name] ?? "").font(.callout).foregroundStyle(.secondary)
         }
       }.frame(height: 160)
-      if trusted {
+      if ui.trusted {
         Text(
           "With Menu Bar settings open, BentoBar can try to change the selected switches. Only exact, unique labels are supported."
         ).font(.callout)
         HStack {
           Button("Hide Selected") { change(false) }
           Button("Restore Selected") { change(true) }
-          if busy { ProgressView().controlSize(.small) }
-        }.disabled(selected.isEmpty || busy)
+          if ui.busy { ProgressView().controlSize(.small) }
+        }.disabled(ui.selected.isEmpty || ui.busy)
       } else {
         HStack {
           Text("Optional group controls need Accessibility.").foregroundStyle(.secondary)
@@ -149,19 +153,19 @@ struct IconReview: View {
         Button("Open Menu Bar Settings…") { NSWorkspace.shared.open(OriginalIcons.settings) }
           .buttonStyle(.borderedProminent)
         Spacer()
-        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(ui.busy)
       }
     }.padding(22).frame(width: 520)
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-      ) { _ in trusted = AXIsProcessTrusted() }
+      ) { _ in ui.trusted = AXIsProcessTrusted() }
   }
   private func change(_ show: Bool) {
-    let names = apps.filter { selected.contains($0.id) }.map(\.name)
-    busy = true
+    let names = apps.filter { ui.selected.contains($0.id) }.map(\.name)
+    ui.busy = true
     Task {
-      result = await Task.detached { OriginalIcons.apply(names: names, show: show) }.value
-      busy = false
+      ui.result = await Task.detached { OriginalIcons.apply(names: names, show: show) }.value
+      ui.busy = false
     }
   }
 }

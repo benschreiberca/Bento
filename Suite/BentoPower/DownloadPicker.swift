@@ -1,12 +1,16 @@
 import AppKit
 import SwiftUI
 
+private final class DownloadPickerState: ObservableObject {
+  @Published var items: [PartialDownload] = []
+  @Published var loading = false
+  @Published var issue: String?
+  @Published var refreshID = UUID()
+}
+
 struct DownloadPicker: View {
+  @StateObject private var ui = DownloadPickerState()
   @ObservedObject var model: PowerModel
-  @State private var items: [PartialDownload] = []
-  @State private var loading = false
-  @State private var issue: String?
-  @State private var refreshID = UUID()
   private let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
 
   var body: some View {
@@ -15,29 +19,29 @@ struct DownloadPicker: View {
         Label("Choose a download", systemImage: "arrow.down.circle.fill").font(.title2.bold())
         Spacer()
         Button {
-          refreshID = UUID()
+          ui.refreshID = UUID()
         } label: {
           Image(systemName: "arrow.clockwise")
         }
-        .disabled(loading).help("Refresh downloads").accessibilityLabel("Refresh downloads")
+        .disabled(ui.loading).help("Refresh downloads").accessibilityLabel("Refresh downloads")
       }
       Text(
         "These items in Downloads may still be downloading. Paused or abandoned downloads can also appear."
       ).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
       Group {
-        if loading {
+        if ui.loading {
           ProgressView().controlSize(.small)
-        } else if items.isEmpty {
+        } else if ui.items.isEmpty {
           VStack(spacing: 8) {
             Image(systemName: "tray").font(.title).foregroundColor(.secondary)
-            Text(issue == nil ? "No downloads found" : "No downloads to show").font(.headline)
+            Text(ui.issue == nil ? "No downloads found" : "No downloads to show").font(.headline)
             Text("Start a download and refresh, or choose a file elsewhere.").foregroundColor(
               .secondary)
           }
         } else {
           ScrollView {
             LazyVStack(spacing: 0) {
-              ForEach(items) { item in
+              ForEach(ui.items) { item in
                 Button {
                   select(item)
                 } label: {
@@ -60,7 +64,7 @@ struct DownloadPicker: View {
         }
       }.frame(maxWidth: .infinity, minHeight: 170, maxHeight: 210)
         .background(Color.secondary.opacity(0.06)).cornerRadius(10)
-      if let issue {
+      if let issue = ui.issue {
         Text(issue).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       HStack {
@@ -68,29 +72,29 @@ struct DownloadPicker: View {
         Spacer()
         Button("Cancel") { model.pickingDownload = false }.keyboardShortcut(.cancelAction)
       }
-    }.frame(width: 460).padding(22).task(id: refreshID) {
+    }.frame(width: 460).padding(22).task(id: ui.refreshID) {
       guard let folder else {
-        issue = "Choose a file with Browse."
+        ui.issue = "Choose a file with Browse."
         return
       }
-      loading = true
-      issue = nil
+      ui.loading = true
+      ui.issue = nil
       do {
         let found = try await Task.detached(priority: .userInitiated) {
           try PartialDownload.list(in: folder)
         }.value
-        if !Task.isCancelled { items = found }
+        if !Task.isCancelled { ui.items = found }
       } catch {
-        items = []
-        issue = "BentoPower couldn’t list Downloads. Use Browse to pick a file directly."
+        ui.items = []
+        ui.issue = "BentoPower couldn’t list Downloads. Use Browse to pick a file directly."
       }
-      loading = false
+      ui.loading = false
     }
   }
 
   private func select(_ item: PartialDownload) {
     guard item.matches(item.url) else {
-      issue = "That download has changed. Refresh the list and try again."
+      ui.issue = "That download has changed. Refresh the list and try again."
       return
     }
     model.sessionNote = nil
@@ -106,7 +110,7 @@ struct DownloadPicker: View {
     panel.message = "Choose a download in progress ending in .download, .crdownload or .part."
     guard panel.runModal() == .OK, let url = panel.url else { return }
     guard let item = PartialDownload(url) else {
-      issue = "Choose an in-progress .download, .crdownload or .part item."
+      ui.issue = "Choose an in-progress .download, .crdownload or .part item."
       return
     }
     select(item)

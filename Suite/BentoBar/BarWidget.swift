@@ -60,15 +60,20 @@ private struct AppFacts {
   }
 }
 
+private final class BarWidgetState: ObservableObject {
+  @Published var runningOnly = false
+  @Published var copied = false
+  @Published var search = ""
+  @Published var hovered: String?
+  @Published var facts: [String: AppFacts] = [:]
+}
+
 struct BarWidget: View {
+  @StateObject private var ui = BarWidgetState()
   @ObservedObject var model: BarModel
   @Environment(\.colorScheme) private var scheme
   @StateObject private var metrics = WidgetMetrics()
-  @State private var runningOnly = false
-  @State private var copied = false
-  @State private var search = ""
   @FocusState private var searching: Bool
-  @State private var hovered: String?
 
   private var groups: [BarGroup] { model.state.visibleGroups }
   private var group: BarGroup? { groups.first { $0.id == model.widgetSelection } ?? groups.first }
@@ -76,7 +81,6 @@ struct BarWidget: View {
   let layout: DashboardLayout
   let close: () -> Void
   let edit: (String?) -> Void
-  @State private var facts: [String: AppFacts] = [:]
   private var accent: Color { group.map(tint) ?? .indigo }
   private func count(_ g: BarGroup) -> Int {
     g.visibleMembers.filter { model.running.contains($0.id) }.count
@@ -90,8 +94,8 @@ struct BarWidget: View {
     let demand = DashboardDemand(groups: groups, selected: group?.id)
     VStack(spacing: 15) {
       if let group {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let members = group.widgetRows(running: model.running, runningOnly: runningOnly)
+        let query = ui.search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let members = group.widgetRows(running: model.running, runningOnly: ui.runningOnly)
           .filter {
             query.isEmpty || model.app($0.id)?.name.localizedCaseInsensitiveContains(query) == true
           }
@@ -118,13 +122,13 @@ struct BarWidget: View {
                 Text(
                   !query.isEmpty
                     ? "No matching apps"
-                    : runningOnly ? "No apps running in this group" : "No visible apps"
+                    : ui.runningOnly ? "No apps running in this group" : "No visible apps"
                 ).font(.headline)
-                Button(!query.isEmpty ? "Clear Search" : runningOnly ? "Show All" : "Edit Group") {
+                Button(!query.isEmpty ? "Clear Search" : ui.runningOnly ? "Show All" : "Edit Group") {
                   if !query.isEmpty {
-                    search = ""
-                  } else if runningOnly {
-                    runningOnly = false
+                    ui.search = ""
+                  } else if ui.runningOnly {
+                    ui.runningOnly = false
                   } else {
                     showEditor()
                   }
@@ -143,7 +147,7 @@ struct BarWidget: View {
                     ForEach(members) { member in tile(member) }
                   }
                 }
-              }.id(group.id + query + String(runningOnly)).scrollIndicators(.automatic)
+              }.id(group.id + query + String(ui.runningOnly)).scrollIndicators(.automatic)
             }
           }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -175,17 +179,17 @@ struct BarWidget: View {
       var next = [String: AppFacts]()
       for (id, url) in urls {
         guard let app = model.app(id) else { continue }
-        next[id] = facts[id]?.url == url ? facts[id] : AppFacts(app)
+        next[id] = ui.facts[id]?.url == url ? ui.facts[id] : AppFacts(app)
       }
-      facts = next
+      ui.facts = next
     }
     .onChange(of: group?.id) { _, _ in
-      copied = false
-      search = ""
-      runningOnly = false
-      hovered = nil
+      ui.copied = false
+      ui.search = ""
+      ui.runningOnly = false
+      ui.hovered = nil
     }
-    .onExitCommand { if search.isEmpty { close() } else { search = "" } }
+    .onExitCommand { if ui.search.isEmpty { close() } else { ui.search = "" } }
   }
 
   private struct ArtworkKey: Equatable {
@@ -255,7 +259,7 @@ struct BarWidget: View {
         Image(systemName: tiles ? "list.bullet" : "square.grid.2x2").frame(width: 24, height: 22)
       }.buttonStyle(.plain).help(tiles ? "Switch to rows" : "Switch to tiles")
         .accessibilityLabel(tiles ? "Switch to rows" : "Switch to tiles")
-      Picker("Filter", selection: $runningOnly) {
+      Picker("Filter", selection: $ui.runningOnly) {
         Text("All").tag(false)
         Text("Running").tag(true)
       }.pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
@@ -473,7 +477,7 @@ struct BarWidget: View {
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func icon(_ app: BarApp, _ size: CGFloat) -> some View {
-    (facts[app.id].map { Image(nsImage: $0.icon) } ?? Image(systemName: "app"))
+    (ui.facts[app.id].map { Image(nsImage: $0.icon) } ?? Image(systemName: "app"))
       .resizable().frame(
         width: size, height: size)
   }
@@ -505,17 +509,17 @@ struct BarWidget: View {
         }
       }
       Button(
-        copied ? "Copied" : (network ? "Copy rates" : "Copy stats"),
-        systemImage: copied ? "checkmark" : "doc.on.doc"
+        ui.copied ? "Copied" : (network ? "Copy rates" : "Copy stats"),
+        systemImage: ui.copied ? "checkmark" : "doc.on.doc"
       ) {
         guard let snapshot else { return }
         NSPasteboard.general.clearContents()
-        copied = NSPasteboard.general.setString(snapshot, forType: .string)
-      }.disabled(snapshot == nil || copied)
-        .task(id: copied) {
-          guard copied else { return }
+        ui.copied = NSPasteboard.general.setString(snapshot, forType: .string)
+      }.disabled(snapshot == nil || ui.copied)
+        .task(id: ui.copied) {
+          guard ui.copied else { return }
           do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
-          copied = false
+          ui.copied = false
         }
     }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
       .font(.callout.weight(.medium)).frame(maxWidth: .infinity)
@@ -545,16 +549,16 @@ struct BarWidget: View {
         .help("Customize this group").accessibilityLabel("Customize this group")
       Divider().frame(height: 17)
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-      TextField("Find in " + group.name, text: $search)
+      TextField("Find in " + group.name, text: $ui.search)
         .textFieldStyle(.plain).focused($searching)
         .onSubmit {
-          if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first {
+          if !ui.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first {
             activate(first)
           }
         }
-      if !search.isEmpty {
+      if !ui.search.isEmpty {
         Button {
-          search = ""
+          ui.search = ""
           searching = true
         } label: {
           Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -562,7 +566,7 @@ struct BarWidget: View {
         .buttonStyle(.plain).accessibilityLabel("Clear search")
       }
       Button {
-        if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first {
+        if !ui.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first {
           activate(first)
         } else {
           searching = true
@@ -571,9 +575,9 @@ struct BarWidget: View {
         Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
           .frame(width: 24, height: 24).background(accent, in: Circle())
       }.buttonStyle(.plain).disabled(
-        first == nil || search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        first == nil || ui.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       )
-      .opacity(first == nil || search.isEmpty ? 0.45 : 1)
+      .opacity(first == nil || ui.search.isEmpty ? 0.45 : 1)
       .help("Open first match").accessibilityLabel("Open first match")
     }.padding(.leading, 14).padding(.trailing, 8).frame(height: 36)
       .background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(.primary.opacity(0.09)))
@@ -618,7 +622,7 @@ struct BarWidget: View {
               .minimumScaleFactor(0.84)
             HStack(spacing: 4) {
               if active { Circle().fill(.green).frame(width: 6, height: 6) }
-              Text(hovered == app.id || app.helper ? action : active ? "Running" : "Open")
+              Text(ui.hovered == app.id || app.helper ? action : active ? "Running" : "Open")
                 .font(.caption).foregroundStyle(.secondary)
             }
           }.padding(.horizontal, 4).frame(maxWidth: .infinity).frame(height: 83).contentShape(
@@ -634,10 +638,10 @@ struct BarWidget: View {
             .accessibilityLabel("Pinned")
         }
       }.background(
-        hovered == app.id ? accent.opacity(0.16) : Color.primary.opacity(0.055),
+        ui.hovered == app.id ? accent.opacity(0.16) : Color.primary.opacity(0.055),
         in: RoundedRectangle(cornerRadius: 14)
       )
-      .onHover { inside in hovered = inside ? app.id : nil }
+      .onHover { inside in ui.hovered = inside ? app.id : nil }
     } else {
       Text(member.id + " · Unavailable").font(.caption).lineLimit(3).frame(height: 83)
     }
@@ -678,7 +682,7 @@ struct BarWidget: View {
                     Image(systemName: "pin.fill").foregroundStyle(accent).font(.caption)
                   }
                 }
-                if let version = facts[app.id]?.version {
+                if let version = ui.facts[app.id]?.version {
                   Text("v" + version).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
               }
@@ -701,10 +705,10 @@ struct BarWidget: View {
         actions(member, app)
       }.padding(.horizontal, 12).frame(height: 45)
         .background(
-          hovered == member.id ? accent.opacity(0.12) : Color(nsColor: .controlBackgroundColor),
+          ui.hovered == member.id ? accent.opacity(0.12) : Color(nsColor: .controlBackgroundColor),
           in: RoundedRectangle(cornerRadius: 10)
         )
-        .onHover { inside in hovered = inside ? member.id : nil }
+        .onHover { inside in ui.hovered = inside ? member.id : nil }
     } else {
       Text(member.id + " · Unavailable").lineLimit(1).foregroundStyle(.secondary).frame(height: 45)
     }

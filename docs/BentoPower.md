@@ -30,7 +30,7 @@ BentoPower checks download file names and metadata locally when requested. It do
 
 The display can sleep by default. Turn on **Also keep the display on** for presentations. Unplugging ends a manual session by default and pauses an external-power-only rule. Optional battery use has a 25% default reserve, adjustable from 20% to 60%. A battery service warning, serious thermal pressure or missing power or thermal readings end a session.
 
-Closing the window leaves Keep Awake in the menu bar and turns off agent access. Quitting releases the request and clears the rule. Sessions prevent idle sleep only. They do not override closing the lid, an explicit Sleep command or screen locking. BentoPower does not simulate mouse input or change persistent macOS sleep settings.
+Closing the window keeps Keep Awake and any enabled read-only MCP session active. Choose **MCP on · Turn Off** in the menu bar to disconnect. Quitting releases the request and clears the rule. Sessions prevent idle sleep only. They do not override closing the lid, an explicit Sleep command or screen locking. BentoPower does not simulate mouse input or change persistent macOS sleep settings.
 
 Developers can run `./test-power-session.sh` on external power to check short-lived system and display requests with macOS, including expiry, extension, automatic activation and release. The test also creates temporary downloads to verify selection, completion, cancellation and filename privacy.
 

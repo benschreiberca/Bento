@@ -4,26 +4,20 @@ Bento Launcher is the home for BentoClean, BentoSnap, BentoClip, BentoBar and Be
 
 ## Install or update this preview
 
-The Homebrew formula still installs the stable release. This branch builds Bento Launcher 2.2.1, BentoBar 2.2.2 and BentoClip 2.3.0 alongside BentoClean and BentoSnap 2.2.0 for macOS 14 or later. Optional BentoPower 0.5.2 can also run on its own on macOS 12 or later. Use a recent Xcode installation and run these commands from a clean checkout of this branch.
+The 2.4 series builds all six apps together. Homebrew follows the latest published version. The suite requires macOS 14 or later. BentoPower can also run independently on macOS 12 or later. See [delivery](Delivery.md) for the automated checks and release process.
 
 ~~~sh
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-./build-suite.sh
-./build-power.sh
-./test-suite.sh
-./test-launcher-access.sh
-./test-power.sh
-ditto ".build/power/BentoPower.app" ".build/Bento Suite/BentoPower.app"
+bash ci/verify.sh
 open ".build/Bento Suite/Bento Launcher.app"
 ~~~
 
-For an Apple silicon-only copy, use `.build/power/arm64/BentoPower.app` as the source in the copy step above. Keep the universal build for Intel Macs. For a lasting installation, copy the complete built folder to an unused location in Applications. Keep the apps together. Avoid merging it into a link managed by Homebrew. The local installer created by **package-suite.sh** contains the five core apps. Add the separately built BentoPower alongside them if desired. The launcher also looks for a standalone BentoPower in the user and system Applications folders. Ad hoc signatures check integrity and do not certify a publisher.
+On Apple silicon the suite includes the native arm64 Power app. A universal standalone build is also available in `.build/power`. The installer includes all six apps. Keep them in one folder. Avoid merging a manual copy into a Homebrew-managed link.
 
 If an older launcher is running, quit it first. **Switch…** offers to quit an older utility and open the installed copy. Save clipboard entries, finish cleanup work and check active Keep Awake sessions first. The switch never forces an app to quit. Previous MCP sessions end on quit. Recheck system permissions after replacing a build.
 
 ## Read the app list
 
-The launcher compares installed versions with the included catalog at startup. **Check for Updates** fetches [the preview catalog](../BentoVersions.json) from GitHub and remembers the last successful check. The request contains no app inventory. GitHub receives ordinary connection metadata. If the check fails, use the saved or included versions as a reference. Version links lead to this guide. Updates require a manual build or installation.
+The launcher compares installed versions with the included catalog at startup. **Check for Updates** fetches [the release catalog](../BentoVersions.json) from GitHub and remembers the last successful check. The request contains no app inventory. GitHub receives ordinary connection metadata. If the check fails, use the saved or included versions as a reference. Version links lead to this guide. Homebrew users can run `brew update && brew upgrade benschreiberca/bento/bento-suite`.
 
 **Not installed** means the launcher could not find a recognized bundle in the expected locations. **Other copy open** identifies a running app outside the selected installation. Right-click an installed row to reveal it in Finder or copy its MCP server path.
 

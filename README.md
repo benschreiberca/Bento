@@ -6,7 +6,7 @@
 
 In this preview, [BentoClip 2.3](docs/BentoClip.md) opens at login, records automatically and keeps text on this Mac until you delete it.
 
-This branch includes [BentoBar dashboards](docs/BentoBar.md) with a wide group overview, app uptime, memory, network rates and system readings, plus optional [BentoPower](docs/BentoPower.md). The Homebrew release below is still 2.0.0. Its screenshot shows the previous launcher.
+This branch includes [BentoBar dashboards](docs/BentoBar.md) with a wide group overview, app uptime, memory, network rates and system readings, plus [BentoPower](docs/BentoPower.md). See [the delivery guide](docs/Delivery.md) for the full-suite build, tests and Homebrew release process. The screenshot below shows the older launcher.
 
 [Current state](docs/Current-State.md) · [Installation](docs/Installation.md) · [Agent setup](docs/SuiteAgents.md) · [Design](docs/Design.md) · [Vision](docs/Vision.md)
 
@@ -29,7 +29,7 @@ Upgrading from Trail? Finish any pending undo and save any clipboard text you ne
 
 ## Install with Homebrew
 
-Use macOS 14 or newer and recent Apple command line developer tools. Homebrew builds all five apps from the pinned source release. Review the [formula](https://github.com/benschreiberca/Bento/blob/main/Formula/bento-suite.rb) before trusting it. Skip the trust step on older versions of Homebrew without that command.
+Use macOS 14 or newer and recent Apple command line developer tools. Homebrew builds the last published source release. The 2.4 series packages the launcher and five utilities together using Xcode. Review the [formula](https://github.com/benschreiberca/Bento/blob/main/Formula/bento-suite.rb) before trusting it. Skip the trust step on older versions of Homebrew without that command.
 
 ```sh
 brew tap benschreiberca/bento https://github.com/benschreiberca/Bento.git
@@ -42,7 +42,7 @@ See [installation and updates](docs/Installation.md) for Finder access, local ma
 
 ## Permissions and agents
 
-You choose when to grant system access. Each app has its own local MCP server, off at launch. The [30 available tools](docs/SuiteAgents.md) include nine for BentoBar. While a session is on, other processes running as your Mac user can call that app's tools. Your client may send results to its provider. BentoClip never exposes clipboard contents to agents.
+You choose when to grant system access. Each app has its own local MCP server, off at launch. The [32 available tools](docs/SuiteAgents.md) include nine for BentoBar. While a session is on, other processes running as your Mac user can call that app's tools. Your client may send results to its provider. BentoClip never exposes clipboard contents to agents.
 
 ## Build and test the preview
 
@@ -57,6 +57,6 @@ The apps use Swift, SwiftUI and AppKit. The tests also use Python 3. Run from th
 open ".build/Bento Suite/Bento Launcher.app"
 ```
 
-Keep the five core apps together. [Build and add BentoPower](docs/BentoHome.md) for all six. The launcher checks each app's identity and signature before opening it. Local ad hoc signatures check integrity without certifying a publisher. A rebuild may require macOS permission prompts again.
+Keep all six apps together. Run `bash ci/verify.sh` for the full local validation including the installer. The launcher checks each app's identity and signature before opening it. Local ad hoc signatures check integrity without certifying a publisher. A rebuild may require macOS permission prompts again.
 
 [Performance notes](docs/Performance.md) · [MIT license](LICENSE)

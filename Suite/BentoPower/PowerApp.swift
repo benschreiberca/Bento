@@ -127,6 +127,7 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     add("Keep Awake…", #selector(awake))
     add("Battery Management…", #selector(battery))
     menu.addItem(.separator())
+    if agent.enabled { add("MCP on · Turn Off", #selector(stopAccess)) }
     add("Quit BentoPower", #selector(quit))
   }
   @objc func download() {
@@ -158,6 +159,7 @@ final class PowerDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     model.page = .plan
     present()
   }
+  @objc func stopAccess() { agent.stop() }
   @objc func quit() { NSApp.terminate(nil) }
   private func present() {
     if window == nil { createWindow() }

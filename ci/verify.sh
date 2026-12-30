@@ -9,6 +9,7 @@ version=$(python3 ci/release.py version)
 ./test.sh
 ./test-agent.sh
 ./test-suite.sh
+bash ci/footprint.sh
 ./test-launcher-access.sh
 ./test-power.sh
 python3 Suite/Tests/check-distribution.py ".build/Bento Suite"
