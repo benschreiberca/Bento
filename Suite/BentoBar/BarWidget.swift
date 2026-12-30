@@ -65,7 +65,16 @@ private final class BarWidgetState: ObservableObject {
   @Published var copied = false
   @Published var search = ""
   @Published var hovered: String?
-  @Published var facts: [String: AppFacts] = [:]
+  // Resolve art only for rows and card previews SwiftUI actually requests.
+  // Cache for this popover only, with a fixed bound even while switching groups.
+  private var cache: [String: AppFacts] = [:]
+  func facts(for app: BarApp) -> AppFacts {
+    if let hit = cache[app.id], hit.url == app.url { return hit }
+    let result = AppFacts(app)
+    if cache.count >= 96, let first = cache.keys.first { cache.removeValue(forKey: first) }
+    cache[app.id] = result
+    return result
+  }
 }
 
 struct BarWidget: View {
@@ -91,7 +100,7 @@ struct BarWidget: View {
   }
 
   var body: some View {
-    let demand = DashboardDemand(groups: groups, selected: group?.id)
+    let demand = DashboardDemand(groups: groups)
     VStack(spacing: 15) {
       if let group {
         let query = ui.search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -169,47 +178,14 @@ struct BarWidget: View {
     }
     .padding(18).frame(width: layout.size.width, height: layout.size.height)
     .background(Color(nsColor: .windowBackgroundColor))
-    .task(id: demand.ids) {
-      await metrics.watchApps(demand.ids)
-    }
-    .task(id: [demand.network, demand.utilities]) { await metrics.watch(demand) }
-    .task(id: ArtworkKey(selection: group?.id, running: model.running,
-                         groups: groups, apps: model.apps.map(\.url))) {
-      let urls = artworkURLs(demand)
-      var next = [String: AppFacts]()
-      for (id, url) in urls {
-        guard let app = model.app(id) else { continue }
-        next[id] = ui.facts[id]?.url == url ? ui.facts[id] : AppFacts(app)
-      }
-      ui.facts = next
-    }
+    .task(id: demand) { await metrics.watch(demand) }
     .onChange(of: group?.id) { _, _ in
-      ui.copied = false
-      ui.search = ""
-      ui.runningOnly = false
-      ui.hovered = nil
+      if ui.copied { ui.copied = false }
+      if !ui.search.isEmpty { ui.search = "" }
+      if ui.runningOnly { ui.runningOnly = false }
+      if ui.hovered != nil { ui.hovered = nil }
     }
     .onExitCommand { if ui.search.isEmpty { close() } else { ui.search = "" } }
-  }
-
-  private struct ArtworkKey: Equatable {
-    var selection: String?
-    var running: Set<String>
-    var groups: [BarGroup]
-    var apps: [URL]
-  }
-
-  // Only the focused group and up to three preview icons per card are visible.
-  private func artworkURLs(_ demand: DashboardDemand) -> [String: URL] {
-    var ids = demand.ids
-    if layout.cardHeight > 70 {
-      for item in groups where item.widgetKind == .apps {
-        let members = item.visibleMembers
-        let active = members.filter { model.running.contains($0.id) }
-        ids.formUnion((active.isEmpty ? members : active).prefix(3).map(\.id))
-      }
-    }
-    return Dictionary(uniqueKeysWithValues: ids.compactMap { id in model.app(id).map { (id, $0.url) } })
   }
 
   private var closeButton: some View {
@@ -477,7 +453,7 @@ struct BarWidget: View {
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func icon(_ app: BarApp, _ size: CGFloat) -> some View {
-    (ui.facts[app.id].map { Image(nsImage: $0.icon) } ?? Image(systemName: "app"))
+    Image(nsImage: ui.facts(for: app).icon)
       .resizable().frame(
         width: size, height: size)
   }
@@ -682,7 +658,7 @@ struct BarWidget: View {
                     Image(systemName: "pin.fill").foregroundStyle(accent).font(.caption)
                   }
                 }
-                if let version = ui.facts[app.id]?.version {
+                if let version = ui.facts(for: app).version {
                   Text("v" + version).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
               }

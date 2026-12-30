@@ -126,8 +126,9 @@ import AppKit
     precondition(demand.ids == ["A"] && demand.network && demand.utilities)
     let focusGroup = BarGroup(name: "Focus", members: [BarMember(id: "B")])
     let other = BarGroup(name: "Network", members: [BarMember(id: "A")])
-    let focused = DashboardDemand(groups: [other, focusGroup], selected: focusGroup.id)
-    precondition(focused.ids == ["B"] && focused.network)
+    let demandForBoth = DashboardDemand(groups: [other, focusGroup])
+    precondition(demandForBoth.ids == ["A", "B"] && demandForBoth.network)
+    precondition(demandForBoth == DashboardDemand(groups: [focusGroup, other]))
     let initial = apply("status")
     precondition(initial["collapsed"] as? Bool == false)
     let apps = apply("apps", ["search": "AMb"])["apps"] as! [Object]
