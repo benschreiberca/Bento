@@ -5,6 +5,7 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 version=$(python3 ci/release.py version)
+python3 ci/test-publish.py
 ./build-suite.sh
 ./test.sh
 ./test-agent.sh

@@ -1,11 +1,11 @@
 #!/bin/bash
 # Only successful main builds can reach this job. Never overwrite a published asset.
 set -euo pipefail
-[[ "$GITHUB_REPOSITORY" == benschreiberca/Bento && "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == push ]]
+[[ "$GITHUB_REPOSITORY" == benschreiberca/Bento && "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == push ]] || exit 1
 cd .build/release
-sha256sum --check SHA256SUMS
+shasum -a 256 -c SHA256SUMS
 version=$(python3 -c 'import json; print(json.load(open("BentoVersions.json"))["Bento"])')
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 tag="v$version"
 if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
   echo "A newer main commit supersedes this build."
@@ -13,9 +13,9 @@ if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; t
 fi
 if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
   # Recover if the previous run published the assets but failed to advance main.
-  [[ "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" == "$GITHUB_SHA" ]]
+  [[ "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" == "$GITHUB_SHA" ]] || exit 1
   gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir previous
-  (cd previous && sha256sum --check SHA256SUMS)
+  (cd previous && shasum -a 256 -c SHA256SUMS)
   cmp BentoVersions.json previous/BentoVersions.json
   cp previous/bento-suite.rb bento-suite.rb
 else
