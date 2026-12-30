@@ -1,6 +1,6 @@
 # Installing Bento
 
-The [2.4 delivery process](Delivery.md) packages the launcher and five utilities together. Until the first 2.4 release, Homebrew's 2.0 formula still supplies the original five apps. Choose one installation method. Close older copies before switching and finish pending BentoClean undo operations. The new BentoClip opens at login and records text locally by default unless paused. Save any needed in-memory history before leaving an older release. All MCP sessions start off.
+The [Bento 2.4.9 release](https://github.com/benschreiberca/Bento/releases/tag/v2.4.9) ships the launcher and all five macOS utilities together, including BentoPower, through the [2.4 delivery process](Delivery.md). Homebrew installs the current published six-app release from a pinned source archive. The separate BentoVoice iPhone source prototype is not included in the Mac installer. Choose one installation method. Close older copies before switching and finish pending BentoClean undo operations. BentoClip opens at login and records text locally by default unless paused. Save any needed in-memory history before leaving an older release. All MCP sessions start off.
 
 ## Upgrading from Trail 1.x
 
@@ -10,7 +10,7 @@ Finish pending undo in AppTrail and save any needed ClipTrail text before quitti
 
 ## Homebrew
 
-This repository doubles as an external tap. Homebrew compiles the pinned source release using Apple’s developer tools. Tested with Apple Silicon, macOS 27.2, Swift 6.4 and Homebrew 7. The deployment target is macOS 14. Use a recent full Xcode installation.
+This repository doubles as an external tap. Homebrew compiles the pinned source release using Apple’s developer tools. The six-app 2.4.9 release passed a clean Homebrew build in CI. Requires macOS 14 or later and a recent full Xcode installation. Tested on Apple silicon.
 
 ```sh
 brew tap benschreiberca/bento https://github.com/benschreiberca/Bento.git
@@ -39,7 +39,7 @@ Quit all suite apps and remove any MCP registrations you no longer need. Run `br
 
 ## macOS Installer
 
-Run `./package-suite.sh` from the project on a Mac with the developer tools and Python 3. The script builds the apps, checks their code signatures and MCP manifests, and creates a local installer in `.build/installers`. It verifies the unpacked payload and destination. Pass an existing trusted suite build directory as the only argument to package that build instead.
+The [published release](https://github.com/benschreiberca/Bento/releases/latest) includes a verified Apple-silicon (arm64) installer package. It is unsigned and unnotarized and contains ad hoc signed apps; Homebrew builds from source locally. To build a package yourself, run `./package-suite.sh` from the project on a Mac with full Xcode and Python 3. The script builds the apps, checks their code signatures and MCP manifests, and creates a local installer in `.build/installers`. It verifies the unpacked payload and destination. Pass an existing trusted suite build directory as the only argument to package that build instead.
 
 The installer targets `/Applications/Bento Suite` and requires administrator authorization. It cannot relocate bundles to the Desktop. It includes no installer scripts. Build on the target CPU architecture. This is an unsigned local package containing ad hoc signed apps. It is not notarized and macOS can decline to open a downloaded copy. For a distribution build, use Developer ID Application and Developer ID Installer identities and notarize the product.
 
