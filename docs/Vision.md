@@ -27,7 +27,7 @@ Show the keys as they are pressed alongside a preview of the layout. Explain kno
 ## 3. Explore new apps after the core is stable
 
 - **BentoKeys** could extend the shortcut recorder to actions beyond window management, with searchable bindings and clear app-specific scope.
-- **BentoVoice** could make specialized vocabulary easy to inspect. Pair what someone says with the intended spelling of names, acronyms and technical terms. Preview a sample transcript before and after correction and show exactly what vocabulary context goes to a local model. Make microphone use, retention and deletion visible.
+- **[BentoVoice](BentoVoice.md)** has an independent iPhone 0.2 source prototype and could make specialized vocabulary easy to inspect. Pair what someone says with the intended spelling of names, acronyms and technical terms. Preview a sample transcript before and after correction and show exactly what vocabulary context goes to a local model. Make microphone use, retention and deletion visible.
 - **BentoDisk**, **BentoStats** and **BentoCapture** are candidates for storage, system monitoring and capture workflows. Evaluate each against a concrete daily task before committing to it.
 
 A future launcher overview could show which apps have agent access enabled. Authorization should stay inside each utility. Adding one tool should never silently expand access to another.

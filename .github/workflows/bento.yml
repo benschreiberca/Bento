@@ -21,6 +21,11 @@ jobs:
         run: python3 ci/release.py stamp "$GITHUB_RUN_NUMBER"
       - name: Build and verify every app, bridge and installer payload
         run: bash ci/verify.sh
+      - name: Verify the separate source-only iPhone prototype
+        run: |
+          bash Voice/check.sh
+          xcodebuild -quiet -project Voice/BentoVoice.xcodeproj -scheme BentoVoice -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath .build/voice-check CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -quiet -project Voice/BentoVoice.xcodeproj -scheme 'BentoVoice Linked' -configuration Linked -destination 'generic/platform=iOS' -derivedDataPath .build/voice-check CODE_SIGNING_ALLOWED=NO build
       - name: Build the same source in a disposable Homebrew tap
         run: bash ci/brew-test.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
